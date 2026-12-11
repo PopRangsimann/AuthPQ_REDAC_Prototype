@@ -20,7 +20,10 @@ import (
 	"testing"
 	"time"
 
+	"authpq-redac/internal/metrics"
 	"authpq-redac/internal/node"
+	"authpq-redac/internal/rpc"
+	"authpq-redac/internal/transport"
 )
 
 const (
@@ -188,13 +191,13 @@ func TestSeparateProcesses(t *testing.T) {
 	// each round adapts each batch it touches exactly once (eq:adapt-count). A coordinator
 	// writes its report after its own replica has seen the finalization, so wait for it.
 	var reports []string
-	executed := 0
+	executed, adaptations := 0, 0
 	for executed < len(all) {
 		if ctx.Err() != nil {
 			t.Fatalf("round logs: %d executed; want %d", executed, len(all))
 		}
 		time.Sleep(100 * time.Millisecond)
-		reports, executed = nil, 0
+		reports, executed, adaptations = nil, 0, 0
 		for _, p := range members {
 			sc := bufio.NewScanner(strings.NewReader(p.out.String()))
 			for sc.Scan() {
@@ -209,6 +212,7 @@ func TestSeparateProcesses(t *testing.T) {
 					t.Fatalf("%s round %d: %d adaptations for %d batches", p.name, r.Round, r.Adaptations, r.Batches)
 				}
 				executed += r.Executed
+				adaptations += r.Adaptations
 				reports = append(reports, p.name+": "+sc.Text())
 			}
 		}
@@ -219,4 +223,31 @@ func TestSeparateProcesses(t *testing.T) {
 	for _, r := range reports {
 		t.Log(r)
 	}
+
+	// Every program's metrics, read over the network, agree with the round reports: each
+	// adaptation took exactly t shares, each computed by one member and recorded on chain.
+	partAdapts, combines, shareTxs := uint64(0), uint64(0), uint64(0)
+	for k, m := range e.Topo.Members {
+		snap, err := rpc.Metrics(transport.NewClient(m.Listen, e.Topo.MaxFrame), e.Topo.CallTimeout.D())
+		if err != nil {
+			t.Fatalf("member %d metrics: %v", k+1, err)
+		}
+		partAdapts += snap.Ops[metrics.OpPartAdapt]
+		combines += snap.Ops[metrics.OpCombine]
+		shareTxs += snap.Ledger["submitShare"].Txs
+		if snap.CPUUser <= 0 {
+			t.Fatalf("member %d: no CPU time recorded", k+1)
+		}
+	}
+	for i, sc := range e.Topo.Sidecars {
+		if _, err := rpc.Metrics(transport.NewClient(sc.Listen, e.Topo.MaxFrame), e.Topo.CallTimeout.D()); err != nil {
+			t.Fatalf("sidecar %d metrics: %v", i+1, err)
+		}
+	}
+	want := uint64(e.Cfg.T * adaptations)
+	if partAdapts != want || shareTxs != want || combines != uint64(adaptations) {
+		t.Fatalf("metrics: %d PartAdapt, %d submitShare txs, %d Combine; want %d, %d, %d",
+			partAdapts, shareTxs, combines, want, want, adaptations)
+	}
+	t.Logf("metrics agree: %d PartAdapt, %d submitShare txs, %d Combine for %d adaptations", partAdapts, shareTxs, combines, adaptations)
 }

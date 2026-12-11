@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"authpq-redac/internal/metrics"
 	"errors"
 	"io"
 	"sync"
@@ -149,6 +150,7 @@ func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.C
 		if err != nil {
 			return phase3.Commitment{}, nil, err
 		}
+		metrics.SpotChecks.Add(uint64(len(idx)))
 		for _, i := range idx {
 			if err := phase2.SpotCheck(m.L, m.VPSPK, m.Pols, vs[i], snap.H); err != nil {
 				m.Exclude(vs[i].VR.RID)

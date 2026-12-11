@@ -1,6 +1,7 @@
 package node
 
 import (
+	"authpq-redac/internal/metrics"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -166,7 +167,10 @@ func RunSidecar(ctx context.Context, e Env, key deploy.Key, dataDir string) erro
 	}
 	defer store.Close()
 	svc := sidecar.NewService(rep, sidecar.Verifier{S: e.Scheme, Staged: store}, acct)
-	if _, err := e.listen(ctx, ep.Listen, func(s *transport.Server) { rpc.ServeSidecar(s, svc) }); err != nil {
+	if _, err := e.listen(ctx, ep.Listen, func(s *transport.Server) {
+		rpc.ServeSidecar(s, svc)
+		rpc.ServeMetrics(s, nil)
+	}); err != nil {
 		return err
 	}
 	<-ctx.Done()
@@ -199,7 +203,10 @@ func RunVPS(ctx context.Context, e Env, key deploy.Key) error {
 		peers = append(peers, rpc.RemotePeer{C: e.client(m.Listen), Timeout: e.Topo.CallTimeout.D()})
 	}
 	vps := roles.NewVPS(e.D.VPSID, sk, pk, l, e.Cfg, e.D.PolicyLookup(), e.remoteStores(0, nil), clock.Real{})
-	if _, err := e.listen(ctx, e.Topo.VPS.Listen, func(s *transport.Server) { rpc.ServeVPS(s, vps, peers) }); err != nil {
+	if _, err := e.listen(ctx, e.Topo.VPS.Listen, func(s *transport.Server) {
+		rpc.ServeVPS(s, vps, peers)
+		rpc.ServeMetrics(s, ledgerStats(l))
+	}); err != nil {
 		return err
 	}
 	<-ctx.Done()
@@ -320,6 +327,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	_, err = e.listen(ctx, me.Listen, func(s *transport.Server) {
 		rpc.ServeMember(s, m)
 		rpc.ServeStore(s, store)
+		rpc.ServeMetrics(s, ledgerStats(l))
 		transport.Handle(s, rpc.MethodReceive, func(_ context.Context, v wire.Validated) (struct{}, error) {
 			m.Receive(v)
 			x.poke() // a coordinator waiting for a full batch re-checks
@@ -428,5 +436,16 @@ func (e Env) dial(ctx context.Context, url string) (*ethclient.Client, *big.Int,
 			return nil, nil, fmt.Errorf("node: %s: %w", url, err)
 		case <-time.After(dialRetry):
 		}
+	}
+}
+
+// ledgerStats converts a ledger client's statistics for metrics.
+func ledgerStats(l *besu.Ledger) func() map[string]metrics.Chain {
+	return func() map[string]metrics.Chain {
+		out := map[string]metrics.Chain{}
+		for k, v := range l.Stats() {
+			out[k] = metrics.Chain{Txs: v.Txs, Gas: v.Gas, Calldata: v.Calldata}
+		}
+		return out
 	}
 }

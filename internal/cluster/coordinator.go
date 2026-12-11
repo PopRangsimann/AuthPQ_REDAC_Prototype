@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"authpq-redac/internal/metrics"
 	"errors"
 	"fmt"
 	"sync"
@@ -252,6 +253,7 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 			return nil
 		}
 		var rej []phase4.Rejection
+		metrics.Rebases.Add(1)
 		t, items, rej, err = phase4.Rebase(l, res.Out.BAC, b, items, exec.Store)
 		res.Rejected = append(res.Rejected, rej...)
 		if err != nil || len(items) == 0 {
