@@ -558,7 +558,7 @@ The proposed default is what the plan above assumes. Nothing is fixed until you 
 Status (2026-12-11): **D1** — (a) in use; you chose its ring version in M2.
 **D6 confirmed** — (i) validator sidecars with 3-of-4 attestations. **D7 confirmed** — (i)
 shares on the PBN as the paper specifies (≈ 20 KB per share: 16 KB partial + 3.3 KB ML-DSA-65
-signature). **D2 assumed** (a) and implemented that way in M3, not yet confirmed. **D3, D4, D5,
+signature). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3, D4, D5,
 D8 open** (needed at M6 and M9).
 
 | # | Decision | Options | Proposed default |
