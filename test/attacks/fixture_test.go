@@ -95,6 +95,13 @@ type fixture struct {
 // permits "redact" to requesters with role=auditor, and two such requesters.
 func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
 	t.Helper()
+	return newFixtureWith(t, cfg, nBatches, nTx, nil)
+}
+
+// newFixtureWith is newFixture with the coordinator's view of the members replaced by
+// wrap(peers): a test can make a member faulty or count the calls it receives.
+func newFixtureWith(t testing.TB, cfg config.Protocol, nBatches, nTx int, wrap func([]roles.Peer) []roles.Peer) *fixture {
+	t.Helper()
 	s, err := phase1.GlobalSetup(paramsFile)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +120,20 @@ func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
 	if os.Getenv(transportEnv) == transportTCP {
 		lb = &rpc.Loopback{MaxFrame: tcpMaxFrame, Timeout: besuWriteTimeout}
 		network = lb.Network
+	}
+	if wrap != nil {
+		inner := network
+		network = func(ms []*roles.Member, st []payload.Store) ([]roles.Peer, []payload.Store, func(), error) {
+			if inner != nil {
+				peers, st2, closer, err := inner(ms, st)
+				return wrap(peers), st2, closer, err
+			}
+			var peers []roles.Peer
+			for _, m := range ms {
+				peers = append(peers, roles.LocalPeer{M: m})
+			}
+			return wrap(peers), st, func() {}, nil
+		}
 	}
 	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1,
 		Backend: open, Network: network})

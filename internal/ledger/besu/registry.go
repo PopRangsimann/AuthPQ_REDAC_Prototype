@@ -181,9 +181,22 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 		}
 		s.next, s.known = n, true
 	}
+	// Gas is estimated here, against the latest block, rather than by the bound contract: its
+	// estimation first reads the contract's code at the "pending" block, and Besu under load
+	// was seen to answer that with a non-string result (plan §9.1, item 13). A revert is
+	// still reported here, before any transaction is sent.
+	input, err := r.ABI.Pack(method, args...)
+	if err != nil {
+		return nil, err
+	}
+	gas, err := r.Client.EstimateGas(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input})
+	if err != nil {
+		return nil, r.decodeRevert(err)
+	}
 	o := opts(ctx, key, r.ChainID)
 	o.Nonce = new(big.Int).SetUint64(s.next)
-	tx, err := r.C.Transact(o, method, args...)
+	o.GasLimit = gas
+	tx, err := r.C.RawTransact(o, input)
 	if err != nil {
 		s.known = false // re-read the nonce from the node next time
 		return nil, r.decodeRevert(err)

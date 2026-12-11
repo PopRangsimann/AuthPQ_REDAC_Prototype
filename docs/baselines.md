@@ -52,13 +52,11 @@ Per request, then: 1 + (n − 1) signature verifications, 1 Merkle path update, 
 t + 1 `Combine`, (t + 1)·t partial messages, 1 ledger transaction. No batching, no coalescing,
 no authorization certificate.
 
-Open question for the authors (**Q1**). [1] allows **one** redaction per block. Our workload
-redacts the same batch repeatedly (E3). Options:
-- (a) Recommended: do not enforce the rule. Every request is processed in full, so B-Li does
-  the same work per redaction as it would on a fresh block.
-- (b) Enforce it, so B-Li refuses every later request on an already-redacted block. B-Li would
-  then finalize far fewer redactions and do far less work, which makes throughput and cost
-  hard to compare.
+**Q1, decided 2026-12-11: the rule is not enforced.** [1] allows **one** redaction per block,
+but our workload redacts the same batch repeatedly (E3). Every request is processed in full, so
+B-Li does the same work per redaction as it would on a fresh block. Enforcing the rule would
+make B-Li refuse most E3 requests and do far less work, so throughput and cost could not be
+compared. The paper's setup should state this.
 
 ## B-Liu: Scheme [26], Liu et al., IEEE TDSC 2026
 
@@ -142,13 +140,12 @@ many requests.
 
 ## Questions for the authors
 
-- **Q1.** [1]'s one-redaction-per-block rule: not enforced (recommended) or enforced? See B-Li.
-- **Q2.** In our scheme every one of the n members currently submits a share, although t
-  suffice (plan §9.1, finding 7). The baselines use the fewest participants their papers allow
-  (t + 1 for [1], t for [26]). Should our members also stop at t shares? This is a protocol
-  statement in our paper (Phase 4); it changes our on-chain bytes and gas by a factor of about
-  t/n.
-- **Q3.** Do the models above match your reading of [1], [26] and [32], in particular the
-  **[choice]** items?
-- **Q4.** Should the text change for [1] (block-level, not transaction-level) be applied to
-  Related Work?
+- **Q1, decided 2026-12-11:** [1]'s one-redaction-per-block rule is not enforced (see B-Li).
+- **Q2, decided 2026-12-11:** our scheme also stops at t shares. The executor asks t members,
+  in member order starting with itself; a missing or rejected share is replaced by asking the
+  next member. Implemented in `internal/cluster/coordinator.go` (`collectShares`) and tested
+  (`test/attacks/shares_test.go`). The paper's Phase 4 Step 3 says "Each member submits
+  (δ, τ) to the PBN" and must change (plan §11, item 6c).
+- **Q3, open:** do the models above match your reading of [1], [26] and [32], in particular
+  the **[choice]** items?
+- **Q4, decided 2026-12-11:** the authors edit Related Work themselves (plan §11, item 6a).

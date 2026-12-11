@@ -246,12 +246,8 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 			return err
 		}
 	}
-	// Each member verifies, computes and submits its share from its own account, in parallel.
-	co.each(func(_ int, p roles.Peer) { _ = p.Contribute(res.Out, t) })
-	if s, ok := l.(syncer); ok {
-		if err := s.Sync(); err != nil {
-			return err
-		}
+	if err := co.collectShares(l, res.Out, t, b); err != nil {
+		return err
 	}
 	_, anc, err := l.Batch(b)
 	if err != nil {
@@ -270,4 +266,36 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 		res.Bindings[v.VR.RID] = phase4.ExecutionBinding(v.VR, t)
 	}
 	return nil
+}
+
+// collectShares asks members for adaptation shares until t are accepted on the ledger (Phase
+// 4 Step 3; decision of 2026-12-11: members stop at t, since t suffice to combine). It asks t
+// members at a time, in member order starting with the coordinator itself, so the load
+// rotates with the coordinator; a missing or rejected share is replaced by asking the next
+// member. It fails only when every member has been asked.
+func (co *Coordinator) collectShares(l ledger.Ledger, out wire.AuthOutput, t wire.Transition, b uint64) error {
+	n, need := len(co.Peers), co.Cfg.T
+	next := 0 // members asked so far, in order from the coordinator
+	for {
+		have := len(l.Shares(b, t.CT))
+		if have >= need {
+			return nil
+		}
+		ask := need - have
+		if next+ask > n {
+			return fmt.Errorf("cluster: %d of %d shares accepted after asking every member", have, need)
+		}
+		var wg sync.WaitGroup
+		for i := range ask {
+			p := co.Peers[(int(co.Self.K)-1+next+i)%n]
+			wg.Go(func() { _ = p.Contribute(out, t) }) // a failure shows as a missing share
+		}
+		wg.Wait()
+		next += ask
+		if s, ok := l.(syncer); ok {
+			if err := s.Sync(); err != nil {
+				return err
+			}
+		}
+	}
 }

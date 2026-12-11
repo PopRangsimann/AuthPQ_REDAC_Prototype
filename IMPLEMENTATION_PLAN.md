@@ -509,7 +509,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
-| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: `docs/baselines.md` drafted, awaiting review (Q1–Q4) |
+| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: `docs/baselines.md` drafted; Q1, Q2, Q4 decided; Q3 (review of the models) open |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
@@ -577,7 +577,7 @@ Findings to carry into M5–M7:
 6. A transition takes three block intervals; the executor handles the batches of a round in
    parallel, which the baselines must also be given (same harness, M6).
 7. Every member submits a share although t suffice; whether members stop after t is a protocol
-   choice to state in the paper (it changes on-chain bytes by n/t).
+   choice to state in the paper (it changes on-chain bytes by n/t). **Decided 2026-12-11: members stop at t** (`collectShares`; plan §11 item 6c).
 
 **M5 — Distributed protocol (2026-12-11).** Every role is its own program:
 `cmd/dealer` (one-time setup: keys, PQCH DistSetup, contract deployment, registrations; writes
@@ -617,10 +617,16 @@ Prototype limitations (state them in the paper's setup section where they matter
     commitment CP against the chain before using it.
 12. Arrival rates are estimated by each member from the requests it receives; rounds run one
     at a time (round r + 1 starts when round r's coordinator announces it).
-13. One unexplained failure of `test/process` was seen (run right after rebuilding the image and
-    resetting the chain); its output was not captured and nine further runs, including that
-    exact sequence, passed. The test now prints every program's output on failure. Open until
-    explained.
+13. `test/process` failed intermittently (twice: after rebuilding the image, and after the full
+    attack suite on Besu). The second time its output was captured: the dealer stopped with
+    "json: cannot unmarshal non-string into Go value of type hexutil.Bytes". Before every
+    transaction, go-ethereum's bound contract reads the contract's code at the "pending" block
+    (`eth_getCode … "pending"`), and that is the only bytes-typed reply on the dealer's path; the
+    probable cause is Besu answering it with a non-string under load. 23,502 such calls on an
+    idle chain returned strings only, so the cause is probable, not proven. Fix (2026-12-11):
+    the client estimates gas itself against the latest block and no longer makes that call;
+    reverts are still reported at estimation. Kept open until the failing sequence has passed
+    repeatedly.
 
 ---
 
@@ -667,7 +673,15 @@ To make after the measurements, recorded here so none is lost:
    `CH_b`; the instantiation uses the anchored one to bound `‖r‖`.
 6. **E2b:** remove the comparison with Scheme [32] (no committee); compare with [1] and [26].
 6a. **Related Work (lines 162–163 of the `.md`):** [1] is block-level, not transaction-level
-   (one request per block, one redaction per block; [1] §III-C.3), pending the authors' Q4.
+   (one request per block, one redaction per block; [1] §III-C.3). The authors edit this
+   themselves (decided 2026-12-11).
+6c. **Phase 4 Step 3 (line 1020–1021 of the `.md`, "Each member submits (δ, τ) to the PBN"):**
+   members stop at t shares (decided 2026-12-11). The executor requests shares from t members;
+   a missing or rejected share is replaced by requesting one from the next member, until t
+   valid shares are recorded under the lock. Step 4's "Committee members contribute
+   adaptation shares" (line 1057) is unaffected.
+6d. **Experimental Setup:** [1]'s one-redaction-per-block rule is not enforced in B-Li, so
+   that every scheme processes every request (decided 2026-12-11).
 6b. **Experimental Setup:** list the modelling choices of `docs/baselines.md`, in particular
    that [32]'s attribute-based decryption is modelled as a credential check (a lower bound).
 7. **E1–E3 text, figures, abstract and conclusion:** rewrite from the measured results only.
