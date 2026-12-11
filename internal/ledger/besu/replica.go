@@ -463,3 +463,23 @@ func (rep *Replica) applyFinalize(b uint64, f map[string]any) error {
 	}
 	return rep.Mem.Finalize(req)
 }
+
+// WaitUntil waits until cond holds, re-checking it after every applied block.
+func (rep *Replica) WaitUntil(ctx context.Context, cond func() bool) error {
+	for {
+		rep.mu.Lock()
+		ch, err := rep.changed, rep.err
+		rep.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		if cond() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ch:
+		}
+	}
+}

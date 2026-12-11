@@ -1,0 +1,26 @@
+{
+  "members": [
+    {"listen": "127.0.0.1:7101", "rpc": "ws://127.0.0.1:8546"},
+    {"listen": "127.0.0.1:7102", "rpc": "ws://127.0.0.1:8556"},
+    {"listen": "127.0.0.1:7103", "rpc": "ws://127.0.0.1:8566"},
+    {"listen": "127.0.0.1:7104", "rpc": "ws://127.0.0.1:8576"}
+  ],
+  "sidecars": [
+    {"listen": "127.0.0.1:7201", "rpc": "ws://127.0.0.1:8546"},
+    {"listen": "127.0.0.1:7202", "rpc": "ws://127.0.0.1:8556"},
+    {"listen": "127.0.0.1:7203", "rpc": "ws://127.0.0.1:8566"},
+    {"listen": "127.0.0.1:7204", "rpc": "ws://127.0.0.1:8576"}
+  ],
+  "vps": {"listen": "127.0.0.1:7301", "rpc": "ws://127.0.0.1:8546"},
+  "max_frame": 16777216,
+  "call_timeout": "2m",
+  "write_timeout": "1m",
+  "_sources": {
+    "members": "local pilot: one process per member on this host; member k follows validator ((k − 1) mod 4) + 1 so the RPC load is spread (deploy/compose/besu.yml ports)",
+    "sidecars": "decision D6: sidecar i runs beside validator i and follows that validator (deploy/compose/besu.yml ports)",
+    "vps": "local pilot: one VPS process, reading through validator 1",
+    "max_frame": "16 MiB: far above the largest message of the M5 TCP runs (tens of KB); M7 derives the bound from B_max × the measured per-request size",
+    "call_timeout": "must exceed write_timeout, since member.contribute includes one ledger write; twice it",
+    "write_timeout": "functional bound on one ledger write (a 1 s block plus queueing), generous on a laptop; measured in M7"
+  }
+}

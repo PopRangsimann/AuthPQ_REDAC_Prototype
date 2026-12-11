@@ -1,0 +1,8 @@
+{
+  "policies": [
+    {"PID": "GDPR-erasure", "Version": 1, "Ops": ["redact"], "Require": [{"Key": "role", "Value": "auditor"}]}
+  ],
+  "_sources": {
+    "policies": "functional: the policy of the attack tests (test/attacks/fixture_test.go); the experiments' policies come from the workload (plan §6)"
+  }
+}

@@ -1,7 +1,8 @@
 # M4: four Besu QBFT validators on one Docker network.
 # Start: sh deploy/besu/up.sh (after sh deploy/besu/generate.sh). Stop: sh deploy/besu/down.sh
 # JSON-RPC (HTTP and WebSocket) of node 1 is published on the host for the Go client and
-# tests; every node serves RPC inside the network for its sidecar (M4 step 4).
+# tests. The WebSocket RPC of nodes 2-4 is published too (host ports 8556, 8566, 8576), so each
+# sidecar process (M5) follows its own validator, as on EC2.
 services:
   node1:
     image: hyperledger/besu:25.6.0
@@ -44,6 +45,8 @@ services:
       - "--rpc-ws-host=0.0.0.0"
       - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
       - "--profile=ENTERPRISE"
+    ports:
+      - "127.0.0.1:8556:8546"
     networks:
       pbn:
         ipv4_address: 172.28.0.12
@@ -65,6 +68,8 @@ services:
       - "--rpc-ws-host=0.0.0.0"
       - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
       - "--profile=ENTERPRISE"
+    ports:
+      - "127.0.0.1:8566:8546"
     networks:
       pbn:
         ipv4_address: 172.28.0.13
@@ -86,6 +91,8 @@ services:
       - "--rpc-ws-host=0.0.0.0"
       - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
       - "--profile=ENTERPRISE"
+    ports:
+      - "127.0.0.1:8576:8546"
     networks:
       pbn:
         ipv4_address: 172.28.0.14

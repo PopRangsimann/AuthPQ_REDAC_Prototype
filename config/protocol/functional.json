@@ -1,0 +1,28 @@
+{
+  "n": 4,
+  "t": 3,
+  "p": 1,
+  "delta_s": "1s",
+  "delta_net": "100ms",
+  "w_r": "1m",
+  "delta_clk": "1s",
+  "b_min": 1,
+  "b_max": 64,
+  "t_max": "2s",
+  "w_lambda": "10s",
+  "lock_timeout": "30s",
+  "sources": {
+    "n": "functional run (M5 process test): smallest committee with f = 1 (n = 3f + 1, paper Section III-A)",
+    "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+    "p": "functional run: every member re-checks every request, so the spot-check path always runs",
+    "delta_s": "functional placeholder, not a measured value; derived in M7 (plan §8)",
+    "delta_net": "functional placeholder, not a measured value; measured in M7 (plan §8)",
+    "w_r": "functional placeholder: longer than one run of the process test",
+    "delta_clk": "functional placeholder: every process shares the host's clock",
+    "b_min": "functional: a round may start with a single request",
+    "b_max": "functional placeholder; the experiments sweep or calibrate it (plan §6, §8)",
+    "t_max": "functional placeholder: short, so the test's few requests are proposed promptly; set by calibration in M7 (plan §8)",
+    "w_lambda": "functional placeholder; set by calibration in M7 (plan §8)",
+    "lock_timeout": "functional placeholder, a whole number of seconds (the contract counts seconds); derived from share-collection time in M7 (plan §8)"
+  }
+}
