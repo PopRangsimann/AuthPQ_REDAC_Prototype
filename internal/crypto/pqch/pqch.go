@@ -2,7 +2,6 @@ package pqch
 
 import (
 	"bufio"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -495,35 +494,6 @@ func (s *Scheme) Reshare(pk PublicKey, old []Share, n2, t2 int, e2 uint64, rnd i
 		vds[m] = s.verifyData(pk, shares[m])
 	}
 	return shares, vds, nil
-}
-
-// ---- encoding ----
-
-// Bytes encodes a polynomial (each coefficient as a big-endian uint32; q < 2^32).
-func (p Poly) Bytes() []byte {
-	out := make([]byte, 0, len(p)*binary.Size(uint32(0)))
-	for _, c := range p {
-		out = binary.BigEndian.AppendUint32(out, uint32(c))
-	}
-	return out
-}
-
-// Bytes encodes a partial for signing (τ, paper eq:share-sign) and for on-ledger storage.
-func (p Partial) Bytes() []byte {
-	out := binary.BigEndian.AppendUint64(nil, p.Epoch)
-	out = binary.BigEndian.AppendUint64(out, p.X)
-	return append(append(out, p.D1.Bytes()...), p.D2.Bytes()...)
-}
-
-// Bytes encodes randomness (each coefficient as a big-endian int64), e.g. for H(r_b).
-func (r Randomness) Bytes() []byte {
-	var out []byte
-	for _, p := range r {
-		for _, c := range p {
-			out = binary.BigEndian.AppendUint64(out, uint64(c))
-		}
-	}
-	return out
 }
 
 // Equal reports whether two hash values are identical.

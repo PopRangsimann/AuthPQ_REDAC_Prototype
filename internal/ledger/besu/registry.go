@@ -10,24 +10,53 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"sync"
 
 	"authpq-redac/contracts"
 
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
 // Registry is a deployed BatchRegistry.
 type Registry struct {
-	Client  *ethclient.Client
-	ABI     abi.ABI
-	C       *bind.BoundContract
-	Addr    common.Address
-	ChainID *big.Int
+	Client      *ethclient.Client
+	ABI         abi.ABI
+	C           *bind.BoundContract
+	Addr        common.Address
+	ChainID     *big.Int
+	DeployBlock uint64 // first block that can hold the contract's events
+
+	mu      sync.Mutex
+	senders map[common.Address]*sender
+}
+
+// sender assigns nonces for one account, so one process can have several transactions from
+// the same account in flight (e.g. locks on different batches in one round).
+type sender struct {
+	mu    sync.Mutex
+	next  uint64
+	known bool
+}
+
+func (r *Registry) sender(a common.Address) *sender {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.senders == nil {
+		r.senders = map[common.Address]*sender{}
+	}
+	s, ok := r.senders[a]
+	if !ok {
+		s = &sender{}
+		r.senders[a] = s
+	}
+	return s
 }
 
 // ParseABI returns the embedded contract ABI.
@@ -77,16 +106,17 @@ func Deploy(ctx context.Context, c *ethclient.Client, chainID *big.Int, admin *e
 		return nil, rc, errors.New("besu: deployment reverted")
 	}
 	return &Registry{Client: c, ABI: a, C: bind.NewBoundContract(rc.ContractAddress, a, c, c, c),
-		Addr: rc.ContractAddress, ChainID: chainID}, rc, nil
+		Addr: rc.ContractAddress, ChainID: chainID, DeployBlock: rc.BlockNumber.Uint64()}, rc, nil
 }
 
 // At binds an already deployed contract.
-func At(c *ethclient.Client, chainID *big.Int, addr common.Address) (*Registry, error) {
+func At(c *ethclient.Client, chainID *big.Int, addr common.Address, deployBlock uint64) (*Registry, error) {
 	a, err := ParseABI()
 	if err != nil {
 		return nil, err
 	}
-	return &Registry{Client: c, ABI: a, C: bind.NewBoundContract(addr, a, c, c, c), Addr: addr, ChainID: chainID}, nil
+	return &Registry{Client: c, ABI: a, C: bind.NewBoundContract(addr, a, c, c, c), Addr: addr,
+		ChainID: chainID, DeployBlock: deployBlock}, nil
 }
 
 // RevertError is a contract call that reverted with one of the contract's custom errors.
@@ -123,18 +153,56 @@ const selectorLen = 4
 // Send sends a transaction and waits for it to be included. A revert is returned as an error
 // (RevertError when the contract's custom error is known); the receipt carries gas used.
 func (r *Registry) Send(ctx context.Context, key *ecdsa.PrivateKey, method string, args ...any) (*types.Receipt, error) {
-	tx, err := r.C.Transact(opts(ctx, key, r.ChainID), method, args...)
+	from := crypto.PubkeyToAddress(key.PublicKey)
+	tx, err := r.submit(ctx, key, from, method, args)
 	if err != nil {
-		return nil, r.decodeRevert(err)
+		return nil, err
 	}
 	rc, err := bind.WaitMined(ctx, r.Client, tx.Hash())
 	if err != nil {
 		return nil, err
 	}
 	if rc.Status != types.ReceiptStatusSuccessful {
-		return rc, fmt.Errorf("besu: %s reverted in block %d", method, rc.BlockNumber)
+		return rc, r.replayRevert(ctx, from, tx, rc.BlockNumber, method)
 	}
 	return rc, nil
+}
+
+// submit estimates gas (a revert is reported here, without a transaction) and sends the
+// transaction with the account's next nonce.
+func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from common.Address, method string, args []any) (*types.Transaction, error) {
+	s := r.sender(from)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.known {
+		n, err := r.Client.PendingNonceAt(ctx, from)
+		if err != nil {
+			return nil, err
+		}
+		s.next, s.known = n, true
+	}
+	o := opts(ctx, key, r.ChainID)
+	o.Nonce = new(big.Int).SetUint64(s.next)
+	tx, err := r.C.Transact(o, method, args...)
+	if err != nil {
+		s.known = false // re-read the nonce from the node next time
+		return nil, r.decodeRevert(err)
+	}
+	s.next++
+	return tx, nil
+}
+
+// replayRevert explains a transaction that passed gas estimation but reverted when mined (the
+// state changed in between, e.g. another member locked the batch first): it re-runs the call
+// against the state of the block that included it and decodes the contract error.
+func (r *Registry) replayRevert(ctx context.Context, from common.Address, tx *types.Transaction, block *big.Int, method string) error {
+	msg := ethereum.CallMsg{From: from, To: &r.Addr, Data: tx.Data(), Gas: tx.Gas()}
+	if _, err := r.Client.CallContract(ctx, msg, block); err != nil {
+		if d := r.decodeRevert(err); errors.As(d, new(RevertError)) {
+			return d
+		}
+	}
+	return fmt.Errorf("besu: %s reverted in block %d", method, block)
 }
 
 // Call reads contract state.

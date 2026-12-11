@@ -27,6 +27,7 @@ import (
 	"authpq-redac/internal/crypto/merkle"
 	"authpq-redac/internal/crypto/pqch"
 	"authpq-redac/internal/crypto/sig"
+	"authpq-redac/internal/ledger/memory"
 	"authpq-redac/internal/protocol/phase1"
 	"authpq-redac/internal/protocol/phase2"
 	"authpq-redac/internal/protocol/wire"
@@ -265,7 +266,7 @@ func runE3(pc pilotCfg, s *pqch.Scheme, out string) error {
 			pos := rand.New(rand.NewChaCha8(seedOf(pc.Seed, si, ni, len(pc.E3.NBatches))))
 			mh0, sh0 := merkle.NodeHashes(), hash.Calls()
 			h0, pa0, vs0, c0 := pqch.Counters()
-			st0 := e.c.L.Stats()
+			st0 := e.c.L.(*memory.Ledger).Stats()
 			finalized, adapt, nRounds := 0, 0, 0
 			var execTotal time.Duration
 			for finalized < pc.E3.Redactions {
@@ -298,7 +299,7 @@ func runE3(pc pilotCfg, s *pqch.Scheme, out string) error {
 				}
 			}
 			h1, pa1, vs1, c1 := pqch.Counters()
-			st1 := e.c.L.Stats()
+			st1 := e.c.L.(*memory.Ledger).Stats()
 			expected := z.ExpectedDistinct(pc.E3.M) / float64(pc.E3.M) * perThousand
 			if err := sum.row(nb, skew, pc.E3.M, finalized, adapt, float64(adapt)/float64(finalized)*perThousand, expected,
 				nRounds, e.submitted, e.dupes, e.dropped, merkle.NodeHashes()-mh0, hash.Calls()-sh0, h1-h0, pa1-pa0, vs1-vs0, c1-c0,

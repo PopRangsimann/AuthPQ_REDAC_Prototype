@@ -197,4 +197,3 @@ func TestRegistryRules(t *testing.T) {
 		t.Logf("gas %-20s %9d", k, v)
 	}
 }
-

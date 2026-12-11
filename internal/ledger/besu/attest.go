@@ -55,4 +55,6 @@ func ExpireDigest(chainID *big.Int, contract common.Address, b, v uint64, ct com
 
 // Attest signs a digest with a sidecar's ECDSA key (65 bytes: r, s, v with v ∈ {0, 1};
 // the contract accepts v + 27). go-ethereum produces low-s signatures.
-func Attest(key *ecdsa.PrivateKey, digest common.Hash) ([]byte, error) { return crypto.Sign(digest[:], key) }
+func Attest(key *ecdsa.PrivateKey, digest common.Hash) ([]byte, error) {
+	return crypto.Sign(digest[:], key)
+}

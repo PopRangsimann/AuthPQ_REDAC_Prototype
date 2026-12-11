@@ -4,13 +4,18 @@ Prototype and experiment harness for the paper *AuthPQ-REDAC* (see `papers/Our S
 The full design is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md); this file only
 describes where things live.
 
-Status: M1 + M2 + M3 done — PQCH parameters chosen by `params/run_estimator.sh` (result in
+Status: M1 + M2 + M3 + M4 done — PQCH parameters chosen by `params/run_estimator.sh` (result in
 `params/pqch_params.json`); crypto core; all four phases on the in-memory ledger with the
 attack tests of plan §7.4; local M3 pilot of E2a and E3(a) (`cmd/pilot`, not for the paper).
-Next: M4 (Besu network and contract). The other binaries in `cmd/` are still skeletons.
+M4: the Besu network, the `BatchRegistry` contract, the Besu ledger client and the validator
+sidecars, all tests passing on the live network (in one process). Next: M5 (each role in its
+own process). The other binaries in `cmd/` are still skeletons.
 Milestone status and the dated progress log: [IMPLEMENTATION_PLAN.md §9](IMPLEMENTATION_PLAN.md#9-milestones).
 
 Run all tests: `CGO_ENABLED=0 go test ./...`
+
+Run the protocol and attack tests on the Besu network: start it with `deploy/besu/up.sh`, then
+`AUTHPQ_BESU_RPC=ws://127.0.0.1:8546 CGO_ENABLED=0 go test ./test/attacks/ ./internal/ledger/besu/`.
 
 ## Layout
 
@@ -56,12 +61,14 @@ AuthPQ_REDAC_Prototype/
 │   │       step1_admission.go  step2_coalescing.go  step3_adaptation.go  step4_finalization.go
 │   ├── ledger/                 ledger interface (plan §2.1)
 │   │   ├── memory/             in-memory ledger (M3)
-│   │   └── besu/               Besu QBFT client (M4)
+│   │   └── besu/               Besu QBFT client (M4): contract wrapper, event codec,
+│   │                           chain replica (rebuilds state from events), ledger client
 │   ├── payload/                per-node payload store (in-memory in M3; bbolt in M5)
 │   ├── roles/                  VPS, committee member, issuer: state + calls into the phases
-│   ├── cluster/                every role in one process over the in-memory ledger (M3)
+│   ├── cluster/                every role in one process, over a pluggable ledger backend
+│   │   └── besunet/            backend on the Besu network: fresh contract, 4 sidecars, accounts
 │   ├── clock/                  real and manual clocks (time rules are testable)
-│   ├── sidecar/                sidecar verification + attestations
+│   ├── sidecar/                sidecar verification + attestation service (D6)
 │   ├── transport/              TCP + CBOR messaging
 │   ├── baselines/              M6 — processing models of the baselines
 │   │   ├── bli/                Scheme [1]

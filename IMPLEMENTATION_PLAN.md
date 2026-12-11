@@ -504,7 +504,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M1 | Parameters | Lattice-estimator script and PQCH parameters; `config/` skeleton with the §8 register filled in where possible | ✅ Done 2026-12-11 (PQCH parameters); §8 register still partly open |
 | M2 | Crypto core | `sig`, `hash`, `merkle`, `shamir`, `pqch` (Hash with norm check, DistSetup, PartAdapt, VerifyShare, Combine, Reshare) + §7.1–7.3 tests | ✅ Done 2026-12-11 |
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
-| M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ⏳ Next — D6 and D7 confirmed |
+| M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | Not started |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | Not started |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
@@ -549,6 +549,33 @@ Findings to carry into M7:
 4. At high skew the one-request-per-TID rule sends conflicting requests back for revalidation
    (up to 5.6 % at s = 1.2), so E3 must report the drop rate next to adaptations.
 
+**M4 — Besu network (2026-12-11).** Four QBFT validators in Docker (`deploy/besu`, 1 s blocks,
+free gas); `contracts/BatchRegistry.sol` (registries, epochs, anchoring, locks, on-chain shares
+(D7), finalize/expire accepted only with 3-of-4 sidecar ECDSA attestations (D6)); Go client
+`internal/ledger/besu` (contract wrapper with per-account nonces, canonical event codec, a chain
+replica that rebuilds the ledger state from events with the same state machine as the in-memory
+ledger, and the `ledger.Ledger` client); sidecar attestation service (`internal/sidecar`, own
+replica and payload store per sidecar); cluster backend `internal/cluster/besunet`. All 22
+end-to-end and attack tests pass on the live network as well as in memory (set
+`AUTHPQ_BESU_RPC`); the contract's rule test checks an accepted and a refused case for every
+rule. PQCH values are now packed at their bit width (14 bits mod q, 13 bits for r), so on-chain
+sizes carry no padding: partial 7,184 B, CH 3,584 B, r 53,248 B.
+
+Gas from the functional end-to-end run (n = 4, t = 3; not a measurement): lock ≈ 107 k,
+submitShare ≈ 312 k (10.7 KB calldata), finalize ≈ 1.64 M (64 KB calldata, of which r_b' is
+53 KB), anchor of 8 transactions ≈ 1.53 M. One batch transition therefore costs ≈ 3 M gas and
+≈ 108 KB of calldata with all 4 members submitting shares, and takes three block intervals
+(lock, shares, finalize). Fixed during M4: a decoder returned a rejected list length to its
+loop (a malformed request could exhaust a sidecar's memory), now covered by a test.
+
+Findings to carry into M5–M7:
+5. r_b' (53 KB) is the largest item on the chain per transition; E3(b) must report it as its
+   own component. It is a property of the PQCH, so it applies to every PQCH-based baseline.
+6. A transition takes three block intervals; the executor handles the batches of a round in
+   parallel, which the baselines must also be given (same harness, M6).
+7. Every member submits a share although t suffice; whether members stop after t is a protocol
+   choice to state in the paper (it changes on-chain bytes by n/t).
+
 ---
 
 ## 10. Decisions needed
@@ -557,8 +584,8 @@ The proposed default is what the plan above assumes. Nothing is fixed until you 
 
 Status (2026-12-11): **D1** — (a) in use; you chose its ring version in M2.
 **D6 confirmed** — (i) validator sidecars with 3-of-4 attestations. **D7 confirmed** — (i)
-shares on the PBN as the paper specifies (≈ 20 KB per share: 16 KB partial + 3.3 KB ML-DSA-65
-signature). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3, D4, D5,
+shares on the PBN as the paper specifies (≈ 10.5 KB per share: 7.2 KB packed partial + 3.3 KB
+ML-DSA-65 signature; the earlier ≈ 20 KB figure assumed 32-bit coefficients). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3, D4, D5,
 D8 open** (needed at M6 and M9).
 
 | # | Decision | Options | Proposed default |

@@ -2,6 +2,7 @@ package attacks
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"authpq-redac/internal/protocol/wire"
@@ -44,6 +45,7 @@ func TestEndToEnd(t *testing.T) {
 	if h0, _ := f.c.O.Scheme.Hash(f.c.Ep.PK, anc.M0[:], anc.R0); !h0.Equal(st0.CH) {
 		t.Fatal("anchored opening does not hash to CH_b")
 	}
+	f.sync()
 	for _, w := range ws {
 		for i, s := range f.c.Stores {
 			got, ok := s.Get(w.tid)
@@ -83,5 +85,17 @@ func TestEndToEnd(t *testing.T) {
 	m2 := wire.StateMessage(0, st2.MR, st2.V)
 	if ch, err := f.c.O.Scheme.Hash(f.c.Ep.PK, m2[:], st2.R); err != nil || !ch.Equal(st0.CH) || st2.V != 2 {
 		t.Fatalf("round 2 opening invalid (v=%d): %v", st2.V, err)
+	}
+	if f.net != nil { // on the Besu network: what each contract method cost (functional run, not a measurement)
+		stats := f.net.Stats()
+		names := make([]string, 0, len(stats))
+		for m := range stats {
+			names = append(names, m)
+		}
+		slices.Sort(names)
+		for _, m := range names {
+			s := stats[m]
+			t.Logf("%-15s txs %3d  gas/tx %9d  calldata/tx %7d B", m, s.Txs, s.Gas/s.Txs, s.Calldata/s.Txs)
+		}
 	}
 }

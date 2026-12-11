@@ -1,6 +1,7 @@
-// Package cluster runs every AuthPQ-REDAC role in one process over the in-memory ledger
-// (milestone M3). It is used by the protocol and attack tests and for the first pilot
-// measurements; M5 replaces the direct calls with network transport between processes.
+// Package cluster runs every AuthPQ-REDAC role in one process (milestone M3), over the
+// in-memory ledger or, through a Backend, over the Besu network (M4). It is used by the
+// protocol and attack tests and for the first pilot measurements; M5 replaces the direct
+// calls with network transport between processes.
 package cluster
 
 import (
@@ -34,17 +35,55 @@ type Options struct {
 	Wait   func(time.Duration) // lets Δ_S pass: time.Sleep, or a manual clock's Advance
 	Rnd    io.Reader           // randomness source (seeded for reproducible runs)
 	Epoch  uint64
+
+	// Backend opens the ledger the cluster runs on; nil means the in-memory ledger (Memory).
+	Backend func(Options) (Backend, error)
+}
+
+// Backend is the ledger a cluster runs on.
+type Backend struct {
+	L        ledger.Ledger   // consortium client: registrations, anchoring, and reads
+	Members  []ledger.Ledger // Members[k-1] sends member k's transactions (locks, shares)
+	Sidecars []payload.Store // payload stores of the ledger's verification sidecars, kept current by the backend
+
+	Publish       func(ep ledger.Epoch) error // publishes the dealer output before the epoch is registered (may be nil)
+	PayloadErrors func() []error              // payload replacement errors inside the backend (may be nil)
+	Close         func()                      // releases the backend (may be nil)
+}
+
+// Memory is the in-memory backend: one ledger that every role writes to directly, with one
+// verification sidecar store.
+func Memory(o Options) (Backend, error) {
+	store := payload.NewMemory()
+	l := memory.New(o.Clk, sidecar.Verifier{S: o.Scheme, Staged: store}, o.Scheme, o.Cfg.LockTimeout.D())
+	var mu sync.Mutex
+	var errs []error
+	h := phase4.ReplacePayload(store)
+	l.Subscribe(func(f ledger.Finalized) {
+		if err := h(f); err != nil {
+			mu.Lock()
+			errs = append(errs, err)
+			mu.Unlock()
+		}
+	})
+	members := make([]ledger.Ledger, o.Cfg.N)
+	for i := range members {
+		members[i] = l
+	}
+	return Backend{L: l, Members: members, Sidecars: []payload.Store{store},
+		PayloadErrors: func() []error { mu.Lock(); defer mu.Unlock(); return append([]error(nil), errs...) }}, nil
 }
 
 // Cluster is one in-process deployment.
 type Cluster struct {
 	O       Options
-	L       *memory.Ledger
+	B       Backend
+	L       ledger.Ledger // B.L
 	Ep      ledger.Epoch
 	VPS     *roles.VPS
 	Issuer  roles.Issuer
 	Members []*roles.Member
-	Stores  []payload.Store // Stores[k-1] is member k's; the last one is the ledger sidecar's
+	Stores  []payload.Store // Stores[k-1] is member k's; the rest are the ledger sidecars'
 
 	mu       sync.Mutex
 	policies map[string]wire.Policy
@@ -62,11 +101,22 @@ func New(o Options) (*Cluster, error) {
 		return nil, err
 	}
 	c := &Cluster{O: o, policies: map[string]wire.Policy{}}
-	for range o.Cfg.N + 1 {
+	open := o.Backend
+	if open == nil {
+		open = Memory
+	}
+	be, err := open(o)
+	if err != nil {
+		return nil, err
+	}
+	if len(be.Members) != o.Cfg.N {
+		return nil, fmt.Errorf("cluster: backend has %d member clients, want %d", len(be.Members), o.Cfg.N)
+	}
+	c.B, c.L = be, be.L
+	for range o.Cfg.N {
 		c.Stores = append(c.Stores, payload.NewMemory())
 	}
-	sidecarStore := c.Stores[o.Cfg.N]
-	c.L = memory.New(o.Clk, sidecar.Verifier{S: o.Scheme, Staged: sidecarStore}, o.Cfg.LockTimeout.D())
+	c.Stores = append(c.Stores, be.Sidecars...)
 
 	pks := make([]sig.PublicKey, o.Cfg.N)
 	sks := make([]sig.PrivateKey, o.Cfg.N)
@@ -80,6 +130,11 @@ func New(o Options) (*Cluster, error) {
 	ep, shares, err := phase1.DistSetup(o.Scheme, pks, o.Cfg.T, o.Epoch, o.Rnd)
 	if err != nil {
 		return nil, err
+	}
+	if be.Publish != nil {
+		if err := be.Publish(ep); err != nil {
+			return nil, err
+		}
 	}
 	if err := c.L.RegisterEpoch(ep); err != nil {
 		return nil, err
@@ -108,11 +163,11 @@ func New(o Options) (*Cluster, error) {
 			return nil, err
 		}
 		c.Members = append(c.Members, &roles.Member{
-			K: uint64(i + 1), SK: sks[i], Share: shares[i], S: o.Scheme, L: c.L, VPSPK: vpk,
+			K: uint64(i + 1), SK: sks[i], Share: shares[i], S: o.Scheme, L: be.Members[i], VPSPK: vpk,
 			Pols: c.Policy, Cfg: o.Cfg, Store: c.Stores[i], Rnd: rnd, Clk: o.Clk,
 		})
 	}
-	for _, s := range c.Stores {
+	for _, s := range c.Stores[:o.Cfg.N] { // the backend keeps its sidecars' stores current
 		h := phase4.ReplacePayload(s)
 		c.L.Subscribe(func(f ledger.Finalized) {
 			if err := h(f); err != nil {
@@ -123,6 +178,23 @@ func New(o Options) (*Cluster, error) {
 		})
 	}
 	return c, nil
+}
+
+// RegisterEpoch publishes and registers a new epoch (after resharing) and makes it the
+// cluster's current one.
+func (c *Cluster) RegisterEpoch(ep ledger.Epoch) error {
+	if c.B.Publish != nil {
+		if err := c.B.Publish(ep); err != nil {
+			return err
+		}
+	}
+	if err := c.L.RegisterEpoch(ep); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.Ep = ep
+	c.mu.Unlock()
+	return nil
 }
 
 // Policy is the policy directory (phase2.Policies).
@@ -193,8 +265,19 @@ func (c *Cluster) Broadcast(v wire.Validated) {
 // PayloadErrors returns errors from payload replacement after finalization.
 func (c *Cluster) PayloadErrors() []error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return append([]error(nil), c.payErrs...)
+	out := append([]error(nil), c.payErrs...)
+	c.mu.Unlock()
+	if c.B.PayloadErrors != nil {
+		out = append(out, c.B.PayloadErrors()...)
+	}
+	return out
+}
+
+// Close releases the backend.
+func (c *Cluster) Close() {
+	if c.B.Close != nil {
+		c.B.Close()
+	}
 }
 
 // Timings of one round's phases (wall clock, in this process).
@@ -355,9 +438,27 @@ func (c *Cluster) Execute(res *RoundResult) error {
 	res.Rejected = append(res.Rejected, rej...)
 	bs, parts := phase4.Partition(x)
 	res.Batches = len(bs)
-	for _, b := range bs {
-		if err := c.executeBatch(res, exec, ep, b, parts[b]); err != nil {
-			return fmt.Errorf("batch %d: %w", b, err)
+	// Batches are independent (one lock each), so the executor handles them in parallel; on
+	// a blockchain this is what keeps a round from taking |Ω_r| sequential block intervals.
+	outs := make([]RoundResult, len(bs))
+	errs := make([]error, len(bs))
+	var wg sync.WaitGroup
+	for i, b := range bs {
+		outs[i].Out, outs[i].Bindings = res.Out, map[wire.Digest]wire.Digest{}
+		wg.Go(func() { errs[i] = c.executeBatch(&outs[i], exec, ep, b, parts[b]) })
+	}
+	wg.Wait()
+	for i, b := range bs { // merged in batch order, so results do not depend on scheduling
+		if errs[i] != nil {
+			return fmt.Errorf("batch %d: %w", b, errs[i])
+		}
+		o := outs[i]
+		res.Executed = append(res.Executed, o.Executed...)
+		res.Rejected = append(res.Rejected, o.Rejected...)
+		res.Deferred = append(res.Deferred, o.Deferred...)
+		res.Adaptations += o.Adaptations
+		for k, v := range o.Bindings {
+			res.Bindings[k] = v
 		}
 	}
 	var drop []wire.Digest
@@ -379,7 +480,7 @@ func (c *Cluster) executeBatch(res *RoundResult, exec *roles.Member, ep ledger.E
 	if err != nil {
 		return err
 	}
-	if _, err := phase4.Lock(c.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
+	if _, err := phase4.Lock(exec.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
 		if !errors.Is(err, ledger.ErrVersion) {
 			for _, v := range items { // lock held by another transition: retry in a later round
 				res.Deferred = append(res.Deferred, v.VR.RID)
@@ -392,22 +493,20 @@ func (c *Cluster) executeBatch(res *RoundResult, exec *roles.Member, ep ledger.E
 		if err != nil || len(items) == 0 {
 			return err
 		}
-		if _, err := phase4.Lock(c.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
+		if _, err := phase4.Lock(exec.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
 			return err
 		}
 	}
-	shares := make([]wire.Share, len(c.Members))
-	errs := make([]error, len(c.Members))
+	// Each member verifies, computes and submits its share from its own account, in parallel.
 	var wg sync.WaitGroup
-	for i, mb := range c.Members {
-		wg.Go(func() { shares[i], errs[i] = mb.Contribute(res.Out, t) })
+	for _, mb := range c.Members {
+		wg.Go(func() {
+			if sh, err := mb.Contribute(res.Out, t); err == nil {
+				_ = mb.L.SubmitShare(b, t.CT, sh) // a rejected share is kept as evidence
+			}
+		})
 	}
 	wg.Wait()
-	for i := range c.Members {
-		if errs[i] == nil {
-			_ = c.L.SubmitShare(b, t.CT, shares[i]) // a rejected share is kept as evidence
-		}
-	}
 	_, anc, err := c.L.Batch(b)
 	if err != nil {
 		return err
@@ -417,7 +516,7 @@ func (c *Cluster) executeBatch(res *RoundResult, exec *roles.Member, ep ledger.E
 		return err
 	}
 	res.Adaptations++
-	if err := phase4.Finalize(c.L, t, res.Out.BAC, rNew); err != nil {
+	if err := phase4.Finalize(exec.L, t, res.Out.BAC, rNew); err != nil {
 		return err
 	}
 	for _, v := range items {

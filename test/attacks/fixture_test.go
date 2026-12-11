@@ -1,13 +1,17 @@
 package attacks
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"testing"
 	"time"
 
 	"authpq-redac/internal/clock"
 	"authpq-redac/internal/cluster"
+	"authpq-redac/internal/cluster/besunet"
 	"authpq-redac/internal/config"
 	"authpq-redac/internal/crypto/sig"
 	"authpq-redac/internal/payload"
@@ -17,6 +21,31 @@ import (
 )
 
 const paramsFile = "../../params/pqch_params.json"
+
+// The tests run on the in-memory ledger, or on the Besu network when AUTHPQ_BESU_RPC names a
+// node's websocket endpoint (start the network with deploy/besu/up.sh).
+const (
+	besuEnv          = "AUTHPQ_BESU_RPC"
+	besuNetworkFile  = "../../deploy/besu/qbft-config.json"
+	besuWriteTimeout = time.Minute // functional test value: generous bound on one write
+)
+
+// besuValidators reads the validator count from the network's own configuration.
+func besuValidators(t testing.TB) int {
+	b, err := os.ReadFile(besuNetworkFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Blockchain struct {
+			Nodes struct{ Count int } `json:"nodes"`
+		} `json:"blockchain"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil || cfg.Blockchain.Nodes.Count < 1 {
+		t.Fatalf("%s: validator count: %v", besuNetworkFile, err)
+	}
+	return cfg.Blockchain.Nodes.Count
+}
 
 // testCfg is a protocol configuration for functional tests only. These values are not used
 // for any measurement; they only need to satisfy the paper's constraints (n = 3f + 1,
@@ -46,6 +75,7 @@ type requester struct {
 type fixture struct {
 	t     testing.TB
 	c     *cluster.Cluster
+	net   *besunet.Net // nil on the in-memory ledger
 	clk   *clock.Manual
 	pol   wire.Policy
 	rq    []requester
@@ -64,11 +94,26 @@ func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
 	}
 	rnd := rand.NewChaCha8([32]byte{byte(nBatches), byte(nTx), byte(cfg.N)})
 	clk := clock.NewManual(time.Unix(1_700_000_000, 0))
-	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1})
+	var net *besunet.Net
+	var open func(cluster.Options) (cluster.Backend, error)
+	if url := os.Getenv(besuEnv); url != "" {
+		net = &besunet.Net{Cfg: besunet.Config{RPC: url, Validators: besuValidators(t), WriteTimeout: besuWriteTimeout}}
+		open = net.Open
+		clk = clock.NewManual(time.Now()) // request times near the chain's block times
+	}
+	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1, Backend: open})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, c: c, clk: clk, rnd: rnd,
+	t.Cleanup(func() {
+		if net != nil {
+			if err := net.Err(); err != nil {
+				t.Errorf("replica: %v", err)
+			}
+		}
+		c.Close()
+	})
+	f := &fixture{t: t, c: c, net: net, clk: clk, rnd: rnd,
 		pol: wire.Policy{PID: "GDPR-erasure", Version: 1, Ops: []string{"redact"},
 			Require: []wire.Attr{{Key: "role", Value: "auditor"}}}}
 	if err := c.AddPolicy(f.pol); err != nil {
@@ -126,4 +171,34 @@ func (f *fixture) submit(r int, tid, msg string) (wire.Validated, payload.Conten
 		f.t.Fatalf("submit %s: %v", tid, err)
 	}
 	return v, content
+}
+
+// elapse lets d pass: on the protocol's clock, and on the Besu network also on the chain's
+// clock (lock expiry follows block timestamps there).
+func (f *fixture) elapse(d time.Duration) {
+	f.t.Helper()
+	f.clk.Advance(d)
+	if f.net == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d+besuWriteTimeout)
+	defer cancel()
+	rep := f.net.Admin.Rep
+	if err := rep.WaitTime(ctx, rep.HeadTime().Add(d)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// sync waits until every replica, the sidecars' included, has applied the chain's current
+// head (on the in-memory ledger every write is applied at once).
+func (f *fixture) sync() {
+	f.t.Helper()
+	if f.net == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), besuWriteTimeout)
+	defer cancel()
+	if err := f.net.Sync(ctx); err != nil {
+		f.t.Fatal(err)
+	}
 }

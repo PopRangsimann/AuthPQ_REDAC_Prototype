@@ -181,7 +181,7 @@ func TestStagedPayloadMissingOrMismatched(t *testing.T) {
 func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
 	_, tr, _ := lockedTransition(t, f, 0)
-	if _, err := f.c.L.Lock(tr.B, tr.V, tr.CT, tr.MRNew, "second executor"); !errors.Is(err, ledger.ErrLocked) {
+	if _, err := f.c.Members[0].L.Lock(tr.B, tr.V, tr.CT, tr.MRNew, "second executor"); !errors.Is(err, ledger.ErrLocked) {
 		t.Fatalf("second lock on a locked batch: %v", err)
 	}
 	// A round whose batch is locked by someone else defers its requests.
@@ -213,7 +213,7 @@ func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	if err := g.c.Execute(&res2); err != nil || len(res2.Executed) != 1 {
 		t.Fatal(err)
 	}
-	if _, err := phase4.Lock(g.c.L, stale, "executor"); !errors.Is(err, ledger.ErrVersion) {
+	if _, err := phase4.Lock(exec.L, stale, "executor"); !errors.Is(err, ledger.ErrVersion) {
 		t.Fatalf("lock on an old version: %v", err)
 	}
 	tr2, keep, rej, err := phase4.Rebase(g.c.L, res1.Out.BAC, 0, x, exec.Store)
@@ -237,11 +237,11 @@ func TestLockExpiry(t *testing.T) {
 	}
 	for _, m := range f.c.Members[:f.c.L.Epoch().T] {
 		sh, _ := m.Contribute(out, tr)
-		if err := f.c.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
+		if err := m.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
 			t.Fatal(err)
 		}
 	}
-	f.clk.Advance(f.c.O.Cfg.LockTimeout.D())
+	f.elapse(f.c.O.Cfg.LockTimeout.D())
 	if err := f.c.L.Expire(tr.B); !errors.Is(err, ledger.ErrQuorumShares) {
 		t.Fatalf("expiry with t verified shares: %v", err)
 	}
@@ -250,13 +250,13 @@ func TestLockExpiry(t *testing.T) {
 	out, tr, _ = lockedTransition(t, g, 0)
 	for _, m := range g.c.Members[:g.c.L.Epoch().T-1] {
 		sh, _ := m.Contribute(out, tr)
-		_ = g.c.L.SubmitShare(tr.B, tr.CT, sh)
+		_ = m.L.SubmitShare(tr.B, tr.CT, sh)
 	}
-	g.clk.Advance(g.c.O.Cfg.LockTimeout.D())
+	g.elapse(g.c.O.Cfg.LockTimeout.D())
 	if err := g.c.L.Expire(tr.B); err != nil {
 		t.Fatalf("expiry with fewer than t shares: %v", err)
 	}
-	if _, err := phase4.Lock(g.c.L, tr, "retry"); err != nil {
+	if _, err := phase4.Lock(g.c.Members[0].L, tr, "retry"); err != nil {
 		t.Fatalf("lock after expiry: %v", err)
 	}
 }
@@ -273,6 +273,7 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 	if _, err := f.c.Round(); err != nil {
 		t.Fatal(err)
 	}
+	f.sync()
 	for i, s := range f.c.Stores {
 		cur, _ := s.Get(tid)
 		if string(cur.M) != string(newC.M) {

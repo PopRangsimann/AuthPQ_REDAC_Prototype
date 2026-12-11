@@ -9,6 +9,7 @@ import (
 
 	"authpq-redac/internal/clock"
 	"authpq-redac/internal/crypto/merkle"
+	"authpq-redac/internal/crypto/pqch"
 	"authpq-redac/internal/crypto/sig"
 	"authpq-redac/internal/ledger"
 	"authpq-redac/internal/protocol/wire"
@@ -57,6 +58,7 @@ type Ledger struct {
 	mu          sync.Mutex
 	clk         clock.Clock
 	verifier    ledger.Verifier
+	scheme      *pqch.Scheme // for the encoded size of on-ledger shares
 	lockTimeout time.Duration
 
 	blockTimes []time.Time // blockTimes[h]
@@ -72,9 +74,9 @@ type Ledger struct {
 }
 
 // New returns an empty ledger at height 0.
-func New(clk clock.Clock, v ledger.Verifier, lockTimeout time.Duration) *Ledger {
+func New(clk clock.Clock, v ledger.Verifier, s *pqch.Scheme, lockTimeout time.Duration) *Ledger {
 	return &Ledger{
-		clk: clk, verifier: v, lockTimeout: lockTimeout,
+		clk: clk, verifier: v, scheme: s, lockTimeout: lockTimeout,
 		blockTimes: []time.Time{clk.Now()},
 		keys:       map[string]sig.PublicKey{},
 		policies:   map[policyKey]wire.Digest{},
@@ -356,7 +358,7 @@ func (l *Ledger) SubmitShare(b uint64, ct wire.Digest, sh wire.Share) error {
 	bt := l.batches[b]
 	st := bt.versions[len(bt.versions)-1].st
 	e.submitted[sh.K] = true
-	l.stats.ShareBytes += uint64(len(sh.Partial.Bytes()) + len(sh.Tau))
+	l.stats.ShareBytes += uint64(len(l.scheme.EncodePartial(sh.Partial)) + len(sh.Tau))
 	l.write()
 	if err := l.verifier.CheckShare(ep, e.lk, st, bt.anc, sh); err != nil {
 		e.evidence = append(e.evidence, sh)
@@ -393,18 +395,25 @@ func (l *Ledger) subscribers() []func(ledger.Finalized) {
 	return slices.Clone(l.subs)
 }
 
-func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) {
+// CheckTransition runs the checks a node makes on a transition against its own state, without
+// applying it: the lock matches, the version is current, every tuple names the current content
+// of its position, and applying the tuples gives MR_b'.
+func (l *Ledger) CheckTransition(t wire.Transition) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	t := req.T
+	_, _, _, _, err := l.checkLocked(t)
+	return err
+}
+
+func (l *Ledger) checkLocked(t wire.Transition) (*lockEntry, wire.BatchState, []int, []wire.Digest, error) {
 	e, ok := l.locks[t.B]
 	if !ok || e.lk.CT != t.CT || e.lk.V != t.V || e.lk.MRNew != t.MRNew {
-		return ledger.Finalized{}, ledger.ErrNoLock
+		return nil, wire.BatchState{}, nil, nil, ledger.ErrNoLock
 	}
 	bt := l.batches[t.B]
 	st := bt.versions[len(bt.versions)-1].st
 	if st.V != t.V || st.MR != t.MR {
-		return ledger.Finalized{}, ledger.ErrVersion
+		return nil, wire.BatchState{}, nil, nil, ledger.ErrVersion
 	}
 	// The node applies the change set to its own state: every tuple must name the current
 	// content of its position, and the result must be MR_b'.
@@ -414,25 +423,37 @@ func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) 
 	h := l.heightLocked()
 	for j, c := range t.Tuples {
 		if c.Pos >= uint64(len(bt.ctx)) || (j > 0 && c.Pos <= t.Tuples[j-1].Pos) {
-			return ledger.Finalized{}, ledger.ErrState
+			return nil, wire.BatchState{}, nil, nil, ledger.ErrState
 		}
 		if d, _ := dAtHeight(bt.ds[c.Pos], h); d != c.D {
-			return ledger.Finalized{}, ledger.ErrState
+			return nil, wire.BatchState{}, nil, nil, ledger.ErrState
 		}
 		idx[j] = int(c.Pos)
 		oldL[j] = wire.Leaf(bt.is[c.Pos], c.D)
 		newL[j] = wire.Leaf(bt.is[c.Pos], c.DNew)
 	}
 	if len(idx) == 0 {
-		return ledger.Finalized{}, ledger.ErrState
+		return nil, wire.BatchState{}, nil, nil, ledger.ErrState
 	}
 	p, err := bt.tree.Prove(idx)
 	if err != nil {
-		return ledger.Finalized{}, err
+		return nil, wire.BatchState{}, nil, nil, err
 	}
 	if root, err := merkle.Update(st.MR, p, oldL, newL); err != nil || root != t.MRNew {
-		return ledger.Finalized{}, ledger.ErrState
+		return nil, wire.BatchState{}, nil, nil, ledger.ErrState
 	}
+	return e, st, idx, newL, nil
+}
+
+func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := req.T
+	e, st, idx, newL, err := l.checkLocked(t)
+	if err != nil {
+		return ledger.Finalized{}, err
+	}
+	bt := l.batches[t.B]
 	if err := l.verifier.CheckFinalize(l.epochLocked(), e.lk, st, bt.anc, req); err != nil {
 		return ledger.Finalized{}, err
 	}
@@ -451,7 +472,14 @@ func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) 
 	return ev, nil
 }
 
-func (l *Ledger) Expire(b uint64) error {
+func (l *Ledger) Expire(b uint64) error { return l.expire(b, true) }
+
+// ApplyExpire releases a lock whose expiry another authority (the chain, with a quorum of
+// sidecar attestations) has already decided: it still requires the lock and its timeout, but
+// not the share count, which may have changed after the attestations were given.
+func (l *Ledger) ApplyExpire(b uint64) error { return l.expire(b, false) }
+
+func (l *Ledger) expire(b uint64, checkShares bool) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e, ok := l.locks[b]
@@ -461,7 +489,7 @@ func (l *Ledger) Expire(b uint64) error {
 	if l.clk.Now().Before(e.lk.ExpiresAt) {
 		return ledger.ErrNotExpired
 	}
-	if len(e.accepted) >= l.epochLocked().T {
+	if checkShares && len(e.accepted) >= l.epochLocked().T {
 		return ledger.ErrQuorumShares
 	}
 	delete(l.locks, b)

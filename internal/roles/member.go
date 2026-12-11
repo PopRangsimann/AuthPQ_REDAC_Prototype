@@ -176,5 +176,5 @@ func (m *Member) Contribute(out wire.AuthOutput, t wire.Transition) (wire.Share,
 		return wire.Share{}, err
 	}
 	p := phase4.PartAdapt(m.S, m.Share, anc, t)
-	return phase4.SignShare(m.SK, m.K, t.CT, p)
+	return phase4.SignShare(m.S, m.SK, m.K, t.CT, p)
 }

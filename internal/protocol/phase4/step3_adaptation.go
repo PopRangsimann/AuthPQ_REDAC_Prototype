@@ -106,8 +106,8 @@ func PartAdapt(s *pqch.Scheme, share pqch.Share, anc wire.Anchored, t wire.Trans
 }
 
 // SignShare is τ = Sign_{sk_Ck}(H(SHARE ‖ C^T ‖ δ)) (eq:share-sign).
-func SignShare(sk sig.PrivateKey, k uint64, ct wire.Digest, p pqch.Partial) (wire.Share, error) {
-	m := wire.ShareMessage(ct, p.Bytes())
+func SignShare(s *pqch.Scheme, sk sig.PrivateKey, k uint64, ct wire.Digest, p pqch.Partial) (wire.Share, error) {
+	m := wire.ShareMessage(ct, s.EncodePartial(p))
 	tau, err := sig.Sign(sk, m[:])
 	return wire.Share{K: k, Partial: p, Tau: tau}, err
 }
@@ -118,7 +118,7 @@ func CheckShare(s *pqch.Scheme, ep ledger.Epoch, lk ledger.Lock, anc wire.Anchor
 	if sh.K < 1 || sh.K > uint64(ep.N) || sh.Partial.Epoch != ep.E || sh.Partial.X != sh.K {
 		return ErrShare
 	}
-	m := wire.ShareMessage(lk.CT, sh.Partial.Bytes())
+	m := wire.ShareMessage(lk.CT, s.EncodePartial(sh.Partial))
 	if !sig.Verify(ep.Members[sh.K-1], m[:], sh.Tau) {
 		return ErrShare
 	}

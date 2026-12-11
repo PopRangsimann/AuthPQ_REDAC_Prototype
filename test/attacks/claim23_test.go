@@ -28,7 +28,7 @@ func lockedTransition(t *testing.T, f *fixture, pos ...int) (wire.AuthOutput, wi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := phase4.Lock(f.c.L, tr, "executor"); err != nil {
+	if _, err := phase4.Lock(exec.L, tr, "executor"); err != nil {
 		t.Fatal(err)
 	}
 	return res.Out, tr, x
@@ -112,7 +112,7 @@ func shareAndCombine(t *testing.T, f *fixture, out wire.AuthOutput, tr wire.Tran
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
+		if err := m.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -135,7 +135,7 @@ func TestClaim3_FewerThanTShares(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
+		if err := m.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,20 +159,20 @@ func TestClaim3_ForgedOrUnsignedShare(t *testing.T) {
 	cases := map[string]func(f *fixture, sh wire.Share, ct wire.Digest) wire.Share{
 		"forged τ (non-member key)": func(f *fixture, sh wire.Share, ct wire.Digest) wire.Share {
 			_, other, _ := sig.KeyGen(f.rnd)
-			x, _ := phase4.SignShare(other, sh.K, ct, sh.Partial)
+			x, _ := phase4.SignShare(f.c.O.Scheme, other, sh.K, ct, sh.Partial)
 			return x
 		},
 		"unsigned": func(_ *fixture, sh wire.Share, _ wire.Digest) wire.Share { sh.Tau = nil; return sh },
 		"wrong δ, correctly signed": func(f *fixture, sh wire.Share, ct wire.Digest) wire.Share {
 			sh.Partial.D1 = slices.Clone(sh.Partial.D1)
 			sh.Partial.D1[0] = (sh.Partial.D1[0] + 1) % f.c.O.Scheme.P.Q
-			x, _ := phase4.SignShare(f.c.Members[sh.K-1].SK, sh.K, ct, sh.Partial)
+			x, _ := phase4.SignShare(f.c.O.Scheme, f.c.Members[sh.K-1].SK, sh.K, ct, sh.Partial)
 			return x
 		},
 		"signed for another C^T": func(f *fixture, sh wire.Share, ct wire.Digest) wire.Share {
 			other := ct
 			other[0] ^= 1
-			x, _ := phase4.SignShare(f.c.Members[sh.K-1].SK, sh.K, other, sh.Partial)
+			x, _ := phase4.SignShare(f.c.O.Scheme, f.c.Members[sh.K-1].SK, sh.K, other, sh.Partial)
 			return x
 		},
 	}
@@ -183,7 +183,7 @@ func TestClaim3_ForgedOrUnsignedShare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.L.SubmitShare(tr.B, tr.CT, bad(f, sh, tr.CT)); err == nil || len(f.c.L.Shares(tr.B, tr.CT)) != 0 {
+		if err := f.c.Members[0].L.SubmitShare(tr.B, tr.CT, bad(f, sh, tr.CT)); err == nil || len(f.c.L.Shares(tr.B, tr.CT)) != 0 {
 			t.Errorf("%s: share accepted (%v)", name, err)
 		}
 	}
@@ -202,7 +202,7 @@ func TestClaim3_ShareFromPreviousEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.L.RegisterEpoch(ep2); err != nil {
+	if err := f.c.RegisterEpoch(ep2); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(ep2.PK.AHat, ep1.PK.AHat) {
@@ -219,13 +219,13 @@ func TestClaim3_ShareFromPreviousEpoch(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr, _ := phase4.BuildTransition(f.c.L, res.Out.BAC, 0, x)
-	if _, err := phase4.Lock(f.c.L, tr, "executor"); err != nil {
+	if _, err := phase4.Lock(exec.L, tr, "executor"); err != nil {
 		t.Fatal(err)
 	}
 	_, anc, _ := f.c.L.Batch(0)
 	stale := phase4.PartAdapt(f.c.O.Scheme, oldShares[0], anc, tr)
-	sh, _ := phase4.SignShare(f.c.Members[0].SK, 1, tr.CT, stale)
-	if err := f.c.L.SubmitShare(0, tr.CT, sh); err == nil {
+	sh, _ := phase4.SignShare(f.c.O.Scheme, f.c.Members[0].SK, 1, tr.CT, stale)
+	if err := f.c.Members[0].L.SubmitShare(0, tr.CT, sh); err == nil {
 		t.Fatal("share computed with an epoch-1 trapdoor share accepted in epoch 2")
 	}
 	for _, m := range f.c.Members[1:] { // the new epoch still works
@@ -233,7 +233,7 @@ func TestClaim3_ShareFromPreviousEpoch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.L.SubmitShare(0, tr.CT, s); err != nil {
+		if err := m.L.SubmitShare(0, tr.CT, s); err != nil {
 			t.Fatal(err)
 		}
 	}
