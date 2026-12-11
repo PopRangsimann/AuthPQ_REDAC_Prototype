@@ -98,6 +98,8 @@ type Summary struct {
 	SendLagP99    time.Duration `json:"send_lag_p99_ns"` // actual − scheduled send: the load generator's own delay
 	SendLagMax    time.Duration `json:"send_lag_max_ns"`
 	SetupDuration time.Duration `json:"setup_ns"`
+	WindowStart   time.Time     `json:"window_start"` // wall-clock edges of the measurement window
+	WindowEnd     time.Time     `json:"window_end"`
 }
 
 // Execute runs the setup, the schedule and the drain, and writes requests.csv, metrics.json
@@ -294,6 +296,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 	mu.Unlock()
 
 	sum = summarize(recs, r, sum.SetupDuration)
+	sum.WindowStart, sum.WindowEnd = t0.Add(r.Warmup).UTC(), t0.Add(r.Warmup+r.Window).UTC()
 	if err := writeRecords(filepath.Join(r.Out, "requests.csv"), recs, r); err != nil {
 		return sum, err
 	}

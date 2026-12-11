@@ -1,8 +1,62 @@
-// Command runner: run orchestration: sweeps, ledger resets, log collection.
+// Command runner runs an experiment's sweep (plan §5): for every (point, scheme, repeat), in a
+// randomized order drawn from the experiment seed, a fresh chain, the dealer, the nodes as
+// separate processes, the open-loop load generator, and the run's raw files under
+// <results>/<env>/raw/<experiment>/. An interrupted sweep resumes: completed runs are kept.
 package main
 
-import "log"
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"authpq-redac/internal/orchestrate"
+)
 
 func main() {
-	log.Fatal("runner: not implemented yet")
+	var s orchestrate.Sweep
+	flag.StringVar(&s.Experiment, "experiment", "", "experiment file (config/experiments/*.json)")
+	flag.StringVar(&s.Params, "params", "params/pqch_params.json", "PQCH parameters")
+	flag.StringVar(&s.Topology, "topology", "config/topology/local.json", "topology")
+	flag.StringVar(&s.Network, "network", "deploy/besu/qbft-config.json", "Besu network file (block period)")
+	flag.StringVar(&s.Results, "results", "results", "results root")
+	flag.StringVar(&s.Root, "root", ".", "module root")
+	reset := flag.String("reset", "sh deploy/besu/up.sh", "command that starts a fresh chain")
+	flag.Parse()
+	if s.Experiment == "" {
+		fmt.Fprintln(os.Stderr, "runner: -experiment is required")
+		os.Exit(exitUsage)
+	}
+	s.Reset = strings.Fields(*reset)
+	s.Log = os.Stdout
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := stayAwake(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "runner:", err)
+		os.Exit(1)
+	}
+	if err := s.Run(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "runner:", err)
+		os.Exit(1)
+	}
 }
+
+// stayAwake keeps a macOS host from idle sleep while the runner runs (a sleep freezes every
+// process mid-run; such a run is detected and repeated, but costs time). caffeinate -i holds
+// the assertion until the process given by -w exits. Closing the lid still sleeps the host.
+func stayAwake(ctx context.Context) error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	return exec.CommandContext(ctx, "caffeinate", "-i", "-w", strconv.Itoa(os.Getpid())).Start()
+}
+
+// exitUsage is the exit status for a missing flag. Source: the Go flag package's status for a
+// usage error, as in the node binaries (internal/node/cli.go).
+const exitUsage = 2

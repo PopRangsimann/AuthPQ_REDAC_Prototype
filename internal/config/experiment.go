@@ -125,13 +125,21 @@ func (x Experiment) Resolve(i int, s string) (Protocol, workload.Params, error) 
 	if err != nil {
 		return Protocol{}, workload.Params{}, err
 	}
-	for _, ov := range []map[string]any{x.Points[i], so} {
+	srcs, _ := pm["sources"].(map[string]any)
+	for j, ov := range []map[string]any{x.Points[i], so} {
+		by := fmt.Sprintf("sweep point %d", i)
+		if j == 1 {
+			by = "scheme " + s
+		}
 		for _, k := range slices.Sorted(maps.Keys(ov)) {
 			switch {
 			case k == "sources":
 				return Protocol{}, workload.Params{}, errors.New(`"sources" cannot be overridden`)
 			case has(pm, k):
 				pm[k] = ov[k]
+				if srcs != nil { // the resolved file says which value was overridden, and by what
+					srcs[k] = fmt.Sprintf("%v [set to %v by %s]", srcs[k], ov[k], by)
+				}
 			case has(wm, k):
 				wm[k] = ov[k]
 			default:

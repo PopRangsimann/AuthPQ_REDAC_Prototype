@@ -15,12 +15,18 @@
   "max_frame": 16777216,
   "call_timeout": "2m",
   "write_timeout": "1m",
+  "start_timeout": "2m",
+  "stop_timeout": "3m",
+  "ready_blocks": 10,
   "_sources": {
     "members": "local pilot: one process per member on this host; member k follows validator ((k − 1) mod 4) + 1 so the RPC load is spread (deploy/compose/besu.yml ports)",
     "sidecars": "decision D6: sidecar i runs beside validator i and follows that validator (deploy/compose/besu.yml ports)",
     "vps": "local pilot: one VPS process, reading through validator 1",
     "max_frame": "16 MiB: far above the largest message of the M5 TCP runs (tens of KB); M7 derives the bound from B_max × the measured per-request size",
     "call_timeout": "must exceed write_timeout, since member.contribute includes one ledger write; twice it",
-    "write_timeout": "functional bound on one ledger write (a 1 s block plus queueing), generous on a laptop; measured in M7"
+    "write_timeout": "functional bound on one ledger write (a 1 s block plus queueing), generous on a laptop; measured in M7",
+    "start_timeout": "functional bound: Besu validators reach their first block, and a node connects and syncs its replica, in seconds on this host (M5 runs); not part of any measurement",
+    "stop_timeout": "a member finishes the round it is in before it exits: above the longest functional round (one share collection, bounded by call_timeout = 2m) plus margin; not part of any measurement",
+    "ready_blocks": "a validator that is not yet connected misses blocks, so its blocks come late or its head falls behind; 10 consecutive on-time blocks on every validator (10 s at the 1 s period, more than twice requesttimeoutseconds = 4 s, so a pending round change would show) mean all are connected and in step. Sporadic round changes later are not prevented by any wait (M7 probe, 2026-12-12: 0 to 1 per fresh start on Docker Desktop, one of 37 s); every run records its window's late blocks (run.json chain)"
   }
 }

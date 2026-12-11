@@ -510,7 +510,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
-| M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
+| M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
 | M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
@@ -650,6 +650,64 @@ Prototype limitations (state them in the paper's setup section where they matter
     the client estimates gas itself against the latest block and no longer makes that call;
     reverts are still reported at estimation. Kept open until the failing sequence has passed
     repeatedly.
+
+**M7 — Harness (2026-12-12).** Four parts:
+1. *Metrics* (`internal/metrics`, `internal/rpc/metrics.go`): every node counts its operations
+   (SHA3, ML-DSA sign/verify, Merkle node hashes, PQCH Hash/PartAdapt/VerifyShare/Combine, spot
+   checks, rebases), its CPU time (getrusage), its RPC traffic per method and its ledger writes
+   (transactions, gas, calldata per contract method), and serves them as `node.metrics`. The load
+   generator reads every node at both edges of the measurement window.
+2. *Workload and experiment files* (`internal/workload`, `internal/config/experiment.go`):
+   seeded Poisson arrivals and Zipf targets, each aspect from its own ChaCha8 stream, so changing
+   the rate does not change the targets; every experiment value needs a source; sweep points and
+   the ablations' settings override the base configuration, and the resolved configuration of
+   each run records which value was overridden and by what.
+3. *Load generator* (`internal/harness`, `cmd/loadgen`): open loop, requests signed ahead and
+   sent at their scheduled time; latency from the scheduled time (so a slow generator cannot hide
+   queueing); finalization observed through the client's replica; a request made stale by
+   another request's finalization of the same transaction is resubmitted, its latency still
+   counted from its first scheduled time. Raw output: `requests.csv` (one row per request,
+   every timestamp), `metrics.json`, `summary.json`.
+4. *Run orchestrator* (`internal/orchestrate`, `cmd/runner`): plans every (point, scheme,
+   repeat) in an order shuffled from the experiment seed (recorded in `plan.json`); run k of
+   every scheme uses seed Seed + k (common random numbers). Each run: a fresh chain (reset
+   command, then every validator must produce a block), the topology resized to the point's
+   committee size (`deploy.Topology.WithMembers`, rule recorded in the source), the dealer, the
+   sidecars, members and VPS as separate processes, the load generator, then every program's
+   log, the coordinators' round reports (`rounds.jsonl`), the resolved configuration and the
+   public `deployment.json`. Keys and payload stores stay in a temporary directory that is
+   deleted. Per invocation, `env-<time>.json` records host CPU, memory, OS, Go, Docker and Besu
+   versions, git commit and uncommitted changes, and SHA-256 of the experiment, parameters and
+   topology files. A sweep resumes: completed runs are kept; a failed or interrupted run's files
+   are kept under `.failed-<i>` and the run is repeated; the runner exits non-zero naming every
+   failed run. Start-up and stop bounds moved into the topology (`start_timeout`,
+   `stop_timeout`, with sources). `test/process` now starts its programs through the same code.
+
+Tests: orchestrator unit tests (reproducible and seed-dependent shuffled order, same seed per
+repeat across schemes, committee resizing without address clashes, resume) and `TestSweep`
+(a two-run sweep on Besu, each run on a fresh chain, every raw file present, every window
+request finalized, keys not kept, then a second invocation keeps both runs).
+
+Findings while testing the orchestrator (2026-12-12):
+15. *The host slept mid-test* (on battery, about 32 min, pmset log). Every process froze; the
+    run after waking had 68 s median latency against 10 s before. Remedies: the runner holds a
+    `caffeinate -i` assertion on macOS (closing the lid still sleeps the host), records the
+    power source in the environment log, and compares each run's wall-clock and monotonic
+    elapsed times (the monotonic clock stops during sleep): a gap above 1 s fails the run, which
+    is then repeated.
+16. *QBFT round changes on Docker Desktop.* The 68 s latencies came from a 37 s chain stall:
+    validator 1 (the bootnode, whose port the VPS and member 1 read through) missed the commit
+    messages of one block, went through round changes, and re-synced 37 s later; the other three
+    kept a quorum. Probe of three fresh starts, three minutes each: each validator misses about
+    two consensus messages a minute and catches up within a block (harmless); round changes,
+    which stall the chain, were seen in at least one of four fresh starts and in none in the
+    last probe, so they are sporadic, not a start-up phase. Consequences: (a) before each run the
+    runner waits until every validator shows `ready_blocks` (10) consecutive on-time blocks and
+    the heads agree, replacing "a first block exists"; (b) since no wait prevents later stalls,
+    every run records its measurement window's blocks, late blocks (more than one block period
+    after the parent) and longest interval in `run.json` (`chain`). A late block delays every
+    request waiting on the chain, so pilot latencies must be read together with it; whether the
+    stalls persist on EC2 (validators on separate hosts) is checked in M9 from the same record.
 
 ---
 

@@ -10,7 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"os"
+	"slices"
+	"strconv"
 
 	"authpq-redac/internal/config"
 	"authpq-redac/internal/crypto/pqch"
@@ -38,10 +42,14 @@ type Topology struct {
 	MaxFrame     uint32            `json:"max_frame"`     // largest message accepted, bytes
 	CallTimeout  config.Duration   `json:"call_timeout"`  // bound on one call between nodes
 	WriteTimeout config.Duration   `json:"write_timeout"` // bound on one ledger write, block included
+	StartTimeout config.Duration   `json:"start_timeout"` // bound on a fresh chain's first block, and on a node's start-up
+	StopTimeout  config.Duration   `json:"stop_timeout"`  // bound on a node's clean exit after SIGTERM
+	ReadyBlocks  int               `json:"ready_blocks"`  // consecutive on-time blocks before a run starts
 	Sources      map[string]string `json:"_sources"`
 }
 
-var topologyFields = []string{"members", "sidecars", "vps", "max_frame", "call_timeout", "write_timeout"}
+var topologyFields = []string{"members", "sidecars", "vps", "max_frame", "call_timeout", "write_timeout",
+	"start_timeout", "stop_timeout", "ready_blocks"}
 
 func readStrict(path string, v any) error {
 	b, err := os.ReadFile(path)
@@ -92,7 +100,8 @@ func LoadTopology(path string) (Topology, error) {
 			return t, fmt.Errorf("%s: no source given for %q", path, f)
 		}
 	}
-	if len(t.Members) == 0 || len(t.Sidecars) == 0 || t.MaxFrame == 0 || t.CallTimeout <= 0 || t.WriteTimeout <= 0 {
+	if len(t.Members) == 0 || len(t.Sidecars) == 0 || t.MaxFrame == 0 || t.CallTimeout <= 0 || t.WriteTimeout <= 0 ||
+		t.StartTimeout <= 0 || t.StopTimeout <= 0 || t.ReadyBlocks < 1 {
 		return t, fmt.Errorf("%s: incomplete topology", path)
 	}
 	return t, nil
@@ -202,3 +211,53 @@ func (k Key) AccountKey() (*ecdsa.PrivateKey, error) { return crypto.ToECDSA(k.A
 
 // SigKey parses the ML-DSA key.
 func (k Key) SigKey() (sig.PrivateKey, error) { return sig.ParsePrivateKey(k.MLDSA) }
+
+// WithMembers returns the topology for a committee of n members (an E2b sweep point). A file
+// that lists at least n members keeps its first n. A file that lists fewer is extended by the
+// rule its own first members follow, which the source records: member k listens on the host
+// of member 1 at port (port of member 1) + k − 1, and follows validator ((k − 1) mod v) + 1,
+// that is the RPC endpoint of sidecar ((k − 1) mod v) + 1, where v is the number of
+// validators. An extension that would reuse another node's address is an error.
+func (t Topology) WithMembers(n int) (Topology, error) {
+	if n < 1 {
+		return t, fmt.Errorf("deploy: committee size %d", n)
+	}
+	out := t
+	out.Sources = maps.Clone(t.Sources)
+	if n <= len(t.Members) {
+		out.Members = slices.Clone(t.Members[:n])
+		return out, nil
+	}
+	host, port0, err := hostPort(t.Members[0].Listen)
+	if err != nil {
+		return t, err
+	}
+	used := map[string]bool{t.VPS.Listen: true}
+	for _, e := range append(slices.Clone(t.Members), t.Sidecars...) {
+		used[e.Listen] = true
+	}
+	out.Members = slices.Clone(t.Members)
+	for k := len(t.Members) + 1; k <= n; k++ {
+		addr := net.JoinHostPort(host, strconv.Itoa(port0+k-1))
+		if used[addr] {
+			return t, fmt.Errorf("deploy: member %d would listen on %s, which another node uses", k, addr)
+		}
+		used[addr] = true
+		out.Members = append(out.Members, Endpoint{Listen: addr, RPC: t.Sidecars[(k-1)%len(t.Sidecars)].RPC})
+	}
+	out.Sources["members"] += fmt.Sprintf("; extended to %d members by deploy.Topology.WithMembers "+
+		"(port of member 1 + k − 1, validator ((k − 1) mod %d) + 1)", n, len(t.Sidecars))
+	return out, nil
+}
+
+func hostPort(addr string) (string, int, error) {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0, err
+	}
+	port, err := strconv.Atoi(p)
+	return h, port, err
+}
+
+// Save writes the topology.
+func (t Topology) Save(path string) error { return writeJSON(path, t, false) }
