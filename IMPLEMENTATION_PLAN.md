@@ -509,7 +509,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
-| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: `docs/baselines.md` drafted; Q1, Q2, Q4 decided; Q3 (review of the models) open |
+| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
@@ -578,6 +578,29 @@ Findings to carry into M5–M7:
    parallel, which the baselines must also be given (same harness, M6).
 7. Every member submits a share although t suffice; whether members stop after t is a protocol
    choice to state in the paper (it changes on-chain bytes by n/t). **Decided 2026-12-11: members stop at t** (`collectShares`; plan §11 item 6c).
+
+**M6, part 1: ablations (2026-12-12).** Both are switches on the full protocol's code path.
+**A-NoBatch** is configuration only (B_min = B_max = 1). **A-NoCoalesce** is the new required
+protocol setting `transitions` (`per_batch`, the paper, or `per_request`). It has no default, so
+coalescing cannot be switched off by omission. Under `per_request` the executor runs one
+transition per request, in turn on each batch. Tests check one BAC per request (A-NoBatch), one
+transition per request with batch versions advancing per request (A-NoCoalesce), and that a
+configuration without `transitions` is refused.
+
+Functional comparison on Besu (n = 4, t = 3; 8 requests, 4 on each of 2 batches; not a
+measurement, and the factor of 4 follows from the 4 requests per batch chosen):
+
+| Variant | BACs | transitions | ledger writes | gas / redaction | calldata / redaction |
+|---|---|---|---|---|---|
+| AuthPQ-REDAC | 1 | 2 | 10 | 670 k | 24 KB |
+| A-NoBatch | 8 | 8 | 40 | 2.69 M | 97 KB |
+| A-NoCoalesce | 1 | 8 | 40 | 2.69 M | 97 KB |
+
+Finding 14: A-NoBatch and A-NoCoalesce cost exactly the same on chain, because the BAC is not
+written by itself, only inside each finalize. **Coalescing saves on-chain work** (gas,
+calldata, ledger writes; E3). **Batching saves off-chain work** (rounds, snapshots, member
+reviews and BAC signatures; E2), which shows in time and CPU, not in gas. The evaluation should
+say so and report each saving in its own unit.
 
 **M5 — Distributed protocol (2026-12-11).** Every role is its own program:
 `cmd/dealer` (one-time setup: keys, PQCH DistSetup, contract deployment, registrations; writes

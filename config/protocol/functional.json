@@ -23,6 +23,8 @@
     "b_max": "functional placeholder; the experiments sweep or calibrate it (plan §6, §8)",
     "t_max": "functional placeholder: short, so the test's few requests are proposed promptly; set by calibration in M7 (plan §8)",
     "w_lambda": "functional placeholder; set by calibration in M7 (plan §8)",
-    "lock_timeout": "functional placeholder, a whole number of seconds (the contract counts seconds); derived from share-collection time in M7 (plan §8)"
-  }
+    "lock_timeout": "functional placeholder, a whole number of seconds (the contract counts seconds); derived from share-collection time in M7 (plan §8)",
+    "transitions": "the paper's protocol: one coalesced transition per touched batch (Phase 4 Step 2)"
+  },
+  "transitions": "per_batch"
 }

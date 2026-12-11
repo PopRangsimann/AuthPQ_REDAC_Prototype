@@ -30,21 +30,41 @@
       "b_max": "largest m in E2a (plan §8)",
       "t_max": "pilot placeholder; set by calibration in M7 (plan §8)",
       "w_lambda": "pilot placeholder; set by calibration in M7 (plan §8)",
-      "lock_timeout": "pilot placeholder; derived from share-collection time in M7 (plan §8)"
-    }
+      "lock_timeout": "pilot placeholder; derived from share-collection time in M7 (plan §8)",
+      "transitions": "the paper's protocol (the M3 pilot predates the A-NoCoalesce switch)"
+    },
+    "transitions": "per_batch"
   },
   "e2a": {
-    "m": [1, 8, 32, 64, 128, 256],
-    "p": [0, 1],
+    "m": [
+      1,
+      8,
+      32,
+      64,
+      128,
+      256
+    ],
+    "p": [
+      0,
+      1
+    ],
     "sources": {
       "m": "paper / plan §6 E2a",
       "p": "0 and 1 bracket every p_cfg (plan §6 extra series)"
     }
   },
   "e3": {
-    "s": [0, 0.4, 0.8, 1.2],
+    "s": [
+      0,
+      0.4,
+      0.8,
+      1.2
+    ],
     "m": 64,
-    "n_batches": [100, 1000],
+    "n_batches": [
+      100,
+      1000
+    ],
     "n_tx_per_batch": 64,
     "redactions": 1000,
     "sources": {

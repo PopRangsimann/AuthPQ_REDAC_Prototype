@@ -50,9 +50,21 @@ type Protocol struct {
 
 	LockTimeout Duration `json:"lock_timeout"` // Phase 4 Step 4
 
+	// Transitions is how the executor groups a round's requests into ledger transitions:
+	// TransitionsPerBatch (the paper: one transition per touched batch, coalescing its
+	// requests) or TransitionsPerRequest (the A-NoCoalesce ablation, plan §3). There is no
+	// default, so a configuration cannot switch coalescing off by omission.
+	Transitions string `json:"transitions"`
+
 	// Sources maps every field's JSON name to where its value comes from (plan §8).
 	Sources map[string]string `json:"sources"`
 }
+
+// The values of Transitions.
+const (
+	TransitionsPerBatch   = "per_batch"
+	TransitionsPerRequest = "per_request"
+)
 
 // byzantineFactor is the 3 in n ≥ 3f + 1.
 // Source: paper Section III-A (Byzantine committee bound).
@@ -60,7 +72,7 @@ const byzantineFactor = 3
 
 // fields lists the JSON names that must have a source.
 var fields = []string{"n", "t", "p", "delta_s", "delta_net", "w_r", "delta_clk",
-	"b_min", "b_max", "t_max", "w_lambda", "lock_timeout"}
+	"b_min", "b_max", "t_max", "w_lambda", "lock_timeout", "transitions"}
 
 // Validate checks the structural constraints the paper places on the parameters.
 func (p Protocol) Validate() error {
@@ -79,6 +91,8 @@ func (p Protocol) Validate() error {
 	case p.DeltaS < 0 || p.DeltaNet < 0 || p.WR <= 0 || p.DeltaClk < 0 || p.TMax <= 0 ||
 		p.WLambda <= 0 || p.LockTimeout <= 0:
 		return errors.New("config: durations must be non-negative (W_R, T_max, W_λ, lock timeout positive)")
+	case p.Transitions != TransitionsPerBatch && p.Transitions != TransitionsPerRequest:
+		return fmt.Errorf("config: transitions must be %q or %q", TransitionsPerBatch, TransitionsPerRequest)
 	}
 	for _, k := range fields {
 		if p.Sources[k] == "" {

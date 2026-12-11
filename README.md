@@ -7,8 +7,9 @@ describes where things live.
 Status: M1–M5 done. PQCH parameters chosen by `params/run_estimator.sh` (result in
 `params/pqch_params.json`); crypto core; all four phases with the attack tests of plan §7.4, on
 the in-memory ledger and on the Besu network; every role as its own program (dealer, member,
-sidecar, VPS) talking over TCP, also packaged as Docker containers. Next: M6 (baselines and
-ablations). `cmd/loadgen`, `cmd/runner`, `cmd/calibrate` and `cmd/microbench` are still
+sidecar, VPS) talking over TCP, also packaged as Docker containers. M6 in progress: the two
+ablations (A-NoBatch, A-NoCoalesce) are done; the baselines' models are in
+`docs/baselines.md`, awaiting review. `cmd/loadgen`, `cmd/runner`, `cmd/calibrate` and `cmd/microbench` are still
 skeletons (M7). Milestone status, the dated progress log and the prototype's limitations:
 [IMPLEMENTATION_PLAN.md §9](IMPLEMENTATION_PLAN.md#9-milestones).
 

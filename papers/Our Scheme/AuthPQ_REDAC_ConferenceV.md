@@ -157,11 +157,11 @@ policy-controlled redaction, scalable state processing, and post-quantum
 redaction, but does not jointly address how these expensive operations
 can be safely shared across independently validated concurrent requests.
 
-Block-level redaction [@ref8] adapts one chameleon hash per block but
-authorizes modifications at block granularity, so individual request
-eligibility is not preserved. Conversely, transaction-level
-schemes [@ref1; @ref7; @ref26; @ref32] enforce per-request control but
-repeat authorization and adaptation for every request. As summarized in
+Block-level redaction  [@ref1; @ref8] adapts one chameleon hash per
+block but authorizes modifications at block granularity, so individual
+request eligibility is not preserved. Conversely, transaction-level
+schemes  [@ref7; @ref26; @ref32] enforce per-request control but repeat
+authorization and adaptation for every request. As summarized in
 Table [1](#tab:comparison){reference-type="ref"
 reference="tab:comparison"}, AuthPQ-REDAC combines per-request
 eligibility with batch-level authorization and coalesced post-quantum
@@ -188,7 +188,7 @@ adaptation.
 +------------+--------------+--------------+--------------+--------------+---------------+
 | **Ours**   | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\checkmark$ | $\checkmark$  |
 +------------+--------------+--------------+--------------+--------------+---------------+
-| $\checkmark$: Supported; $\times$: Not supported; $\circ$: Partial (block-level only). |
+| $\checkmark$: Supported; $\times$: Not supported; $\circ$: Partial (block-level only)  |
 +----------------------------------------------------------------------------------------+
 
 : Comparison with Representative Redactable Blockchain Schemes
@@ -1018,12 +1018,15 @@ the transition commitment by signing both: $$\begin{equation}
 H(\mathsf{SHARE}\|C_{r,b}^{T}\|\delta_{r,b,k})\big)
 \label{eq:share-sign}
 \end{equation}$$ where $\mathsf{SHARE}$ is a domain-separation tag. Each
-member submits $(\delta_{r,b,k},\tau_{r,b,k})$ to the PBN, where it is
-recorded under the lock for $C_{r,b}^{T}$ and thus available to all
-committee members. Only shares that pass the share verification of
-property (iv) and whose signatures $\tau_{r,b,k}$ verify under distinct
-committee members of $\mathcal{C}_e$ for the same $C_{r,b}^{T}$ are
-accepted; a share that fails verification is retained with its signature
+The executor requests shares from $t$ members; each submits
+$(\delta_{r,b,k},\tau_{r,b,k})$ to the PBN, where it is recorded under
+the lock for $C_{r,b}^{T}$ and thus available to all committee members.
+A share that is missing or fails the verification below is replaced by
+requesting one from the next member, until $t$ valid shares are
+recorded. Only shares that pass the share verification of property (iv)
+and whose signatures $\tau_{r,b,k}$ verify under distinct committee
+members of $\mathcal{C}_e$ for the same $C_{r,b}^{T}$ are accepted; a
+share that fails verification is retained with its signature
 $\tau_{r,b,k}$ as evidence against its signer. Any party holding at
 least $t$ such shares derives $$\begin{equation}
 r_b'\leftarrow

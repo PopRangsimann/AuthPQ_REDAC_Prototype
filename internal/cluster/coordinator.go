@@ -195,7 +195,7 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 	var wg sync.WaitGroup
 	for i, b := range bs {
 		outs[i].Out, outs[i].Bindings = res.Out, map[wire.Digest]wire.Digest{}
-		wg.Go(func() { errs[i] = co.executeBatch(&outs[i], ep, b, parts[b]) })
+		wg.Go(func() { errs[i] = co.executeTransitions(&outs[i], ep, b, parts[b]) })
 	}
 	wg.Wait()
 	for i, b := range bs { // merged in batch order, so results do not depend on scheduling
@@ -218,6 +218,21 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 	co.sendBack(drop)
 	if len(res.Executed) > 0 {
 		co.each(func(_ int, p roles.Peer) { _ = p.Forget(res.Executed) })
+	}
+	return nil
+}
+
+// executeTransitions runs batch b's requests of the round: as one coalesced transition (the
+// paper), or, in the A-NoCoalesce ablation, as one transition per request, one after another
+// (each needs the batch's lock and the version the previous one produced).
+func (co *Coordinator) executeTransitions(res *RoundResult, ep ledger.Epoch, b uint64, items []wire.Validated) error {
+	if co.Cfg.Transitions != config.TransitionsPerRequest {
+		return co.executeBatch(res, ep, b, items)
+	}
+	for _, v := range items {
+		if err := co.executeBatch(res, ep, b, []wire.Validated{v}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
