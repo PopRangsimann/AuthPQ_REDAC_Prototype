@@ -1,0 +1,6 @@
+.git
+papers
+results
+contracts/node_modules
+*.pdf
+.DS_Store

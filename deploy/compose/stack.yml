@@ -1,0 +1,128 @@
+# M5: the prototype as containers, on the Besu network of besu.yml (same project, same
+# network). Start: sh deploy/stack/up.sh   Check: sh deploy/stack/smoke.sh   Stop: sh deploy/stack/down.sh
+# The dealer runs once and writes keys and deployment.json to the "keys" volume; every other
+# service reads them. Each node keeps its payload store in its own volume.
+x-node: &node
+  image: authpq-redac:dev
+  restart: "no"
+  networks: [pbn]
+services:
+  dealer:
+    <<: *node
+    entrypoint: ["dealer", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-policies=/config/policies/functional.json", "-out=/keys"]
+    volumes: ["keys:/keys"]
+    depends_on: [node1, node2, node3, node4]
+  sidecar1:
+    <<: *node
+    entrypoint: ["sidecar", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/sidecar-1.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "sidecar1-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      node1: {condition: service_started}
+  sidecar2:
+    <<: *node
+    entrypoint: ["sidecar", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/sidecar-2.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "sidecar2-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      node2: {condition: service_started}
+  sidecar3:
+    <<: *node
+    entrypoint: ["sidecar", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/sidecar-3.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "sidecar3-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      node3: {condition: service_started}
+  sidecar4:
+    <<: *node
+    entrypoint: ["sidecar", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/sidecar-4.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "sidecar4-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      node4: {condition: service_started}
+  member1:
+    <<: *node
+    entrypoint: ["member", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/member-1.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "member1-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      sidecar1: {condition: service_started}
+      sidecar2: {condition: service_started}
+      sidecar3: {condition: service_started}
+      sidecar4: {condition: service_started}
+  member2:
+    <<: *node
+    entrypoint: ["member", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/member-2.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "member2-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      sidecar1: {condition: service_started}
+      sidecar2: {condition: service_started}
+      sidecar3: {condition: service_started}
+      sidecar4: {condition: service_started}
+  member3:
+    <<: *node
+    entrypoint: ["member", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/member-3.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "member3-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      sidecar1: {condition: service_started}
+      sidecar2: {condition: service_started}
+      sidecar3: {condition: service_started}
+      sidecar4: {condition: service_started}
+  member4:
+    <<: *node
+    entrypoint: ["member", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/member-4.key", "-data=/data"]
+    volumes: ["keys:/keys:ro", "member4-data:/data"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      sidecar1: {condition: service_started}
+      sidecar2: {condition: service_started}
+      sidecar3: {condition: service_started}
+      sidecar4: {condition: service_started}
+  vps:
+    <<: *node
+    entrypoint: ["vps", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json",
+      "-key=/keys/vps.key"]
+    volumes: ["keys:/keys:ro"]
+    depends_on:
+      dealer: {condition: service_completed_successfully}
+      member1: {condition: service_started}
+      member2: {condition: service_started}
+      member3: {condition: service_started}
+      member4: {condition: service_started}
+  smoke:
+    <<: *node
+    profiles: [smoke]
+    entrypoint: ["smoke", "-config=/config/protocol/functional.json", "-params=/params/pqch_params.json",
+      "-topology=/config/topology/docker.json", "-deployment=/keys/deployment.json", "-keys=/keys",
+      "-batches=2", "-tx=8", "-timeout=3m", "-poll=100ms"]
+    volumes: ["keys:/keys:ro"]
+volumes:
+  keys:
+  sidecar1-data:
+  sidecar2-data:
+  sidecar3-data:
+  sidecar4-data:
+  member1-data:
+  member2-data:
+  member3-data:
+  member4-data:

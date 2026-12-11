@@ -1,0 +1,26 @@
+{
+  "members": [
+    {"listen": "member1:7100", "rpc": "ws://node1:8546"},
+    {"listen": "member2:7100", "rpc": "ws://node2:8546"},
+    {"listen": "member3:7100", "rpc": "ws://node3:8546"},
+    {"listen": "member4:7100", "rpc": "ws://node4:8546"}
+  ],
+  "sidecars": [
+    {"listen": "sidecar1:7200", "rpc": "ws://node1:8546"},
+    {"listen": "sidecar2:7200", "rpc": "ws://node2:8546"},
+    {"listen": "sidecar3:7200", "rpc": "ws://node3:8546"},
+    {"listen": "sidecar4:7200", "rpc": "ws://node4:8546"}
+  ],
+  "vps": {"listen": "vps:7300", "rpc": "ws://node1:8546"},
+  "max_frame": 16777216,
+  "call_timeout": "2m",
+  "write_timeout": "1m",
+  "_sources": {
+    "members": "Docker stack (deploy/compose/stack.yml): one container per member; member k follows validator ((k − 1) mod 4) + 1",
+    "sidecars": "decision D6: sidecar i runs beside validator i and follows that validator",
+    "vps": "one VPS container, reading through validator 1",
+    "max_frame": "16 MiB: far above the largest message of the M5 TCP runs (tens of KB); M7 derives the bound from B_max × the measured per-request size",
+    "call_timeout": "must exceed write_timeout, since member.contribute includes one ledger write; twice it",
+    "write_timeout": "functional bound on one ledger write (a 1 s block plus queueing); measured in M7"
+  }
+}

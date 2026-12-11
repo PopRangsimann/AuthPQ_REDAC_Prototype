@@ -505,7 +505,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M2 | Crypto core | `sig`, `hash`, `merkle`, `shamir`, `pqch` (Hash with norm check, DistSetup, PartAdapt, VerifyShare, Combine, Reshare) + §7.1–7.3 tests | ✅ Done 2026-12-11 |
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
-| M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | Not started |
+| M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | Not started |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
@@ -575,6 +575,49 @@ Findings to carry into M5–M7:
    parallel, which the baselines must also be given (same harness, M6).
 7. Every member submits a share although t suffice; whether members stop after t is a protocol
    choice to state in the paper (it changes on-chain bytes by n/t).
+
+**M5 — Distributed protocol (2026-12-11).** Every role is its own program:
+`cmd/dealer` (one-time setup: keys, PQCH DistSetup, contract deployment, registrations; writes
+`deployment.json` and 0600 key files that are never overwritten), `cmd/sidecar` (one per
+validator, following that validator, with an on-disk `bbolt` payload store), `cmd/member` (one
+per committee member, with its own ledger account, store and round loop; the coordinator rotates
+by round and announces the next round to the others), `cmd/vps`, and `cmd/smoke` (a functional
+check of a running deployment). Nodes talk over TCP with length-prefixed CBOR messages
+(`internal/transport`, `internal/rpc`); the coordinator reaches every member, itself included,
+only through the `roles.Peer` interface. Configuration: `config/protocol/functional.json`,
+`config/topology/{local,docker}.json`, `config/policies/functional.json`, every value with a
+source. One multi-architecture image (`deploy/docker/Dockerfile`, `linux/arm64` and
+`linux/amd64`, distroless, non-root) and `deploy/compose/stack.yml` run the whole stack in
+Docker (`deploy/stack/{up,smoke,down}.sh`).
+
+Tests: all 22 attack and end-to-end tests pass in memory, with members over TCP, and with
+members over TCP on Besu. `test/process` builds the programs and runs the dealer, 4 sidecars,
+4 members and the VPS as separate OS processes against Besu: 4 redactions on 2 batches are
+finalized, every node's store holds the new payloads, each new opening hashes to CH_b, every
+round adapts each touched batch exactly once, and every process exits cleanly. The same check
+passes in Docker (`deploy/stack/smoke.sh`). Functional numbers (not measurements): the 4
+redactions were finalized about 8–9 s after submission, in two rounds; executing a round took
+about 3.1–4.2 s (three block intervals), proposing, reviewing and approving a few ms each.
+Functional message sizes over TCP (n = 4): `member.receive` ≈ 14 KB per request (payload
+staging included), `member.contribute` ≈ 22 KB per call.
+
+Prototype limitations (state them in the paper's setup section where they matter):
+8. No coordinator fail-over: if a coordinator crashes mid-round, the round is not re-proposed by
+   the next member. The experiments run without crash faults; the attack tests cover a censoring
+   coordinator by detection only.
+9. The transport is not authenticated (a deployment would use mutual TLS). Every protocol
+   decision is still signed (ML-DSA) or attested (ECDSA), so a forged message is rejected, but a
+   network attacker could drop or delay messages.
+10. Deleting a payload from a `bbolt` store is logical: freed pages are not zeroed on disk.
+    Physical erasure (e.g. an encrypted store with per-record keys) is out of scope.
+11. The policy directory is distributed in `deployment.json`; each node checks every policy's
+    commitment CP against the chain before using it.
+12. Arrival rates are estimated by each member from the requests it receives; rounds run one
+    at a time (round r + 1 starts when round r's coordinator announces it).
+13. One unexplained failure of `test/process` was seen (run right after rebuilding the image and
+    resetting the chain); its output was not captured and nine further runs, including that
+    exact sequence, passed. The test now prints every program's output on failure. Open until
+    explained.
 
 ---
 

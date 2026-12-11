@@ -8,7 +8,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -22,10 +21,6 @@ import (
 	"time"
 
 	"authpq-redac/internal/node"
-	"authpq-redac/internal/payload"
-	"authpq-redac/internal/protocol/phase1"
-	"authpq-redac/internal/protocol/phase2"
-	"authpq-redac/internal/protocol/wire"
 )
 
 const (
@@ -41,6 +36,7 @@ const (
 	nTx          = 8               // transactions per batch
 	startTimeout = 2 * time.Minute // a process connects to Besu and syncs its replica
 	runTimeout   = 3 * time.Minute // all redactions finalized
+	poll         = 100 * time.Millisecond
 	stopTimeout  = 3 * time.Minute // a member finishes its current round before it exits
 )
 
@@ -144,6 +140,13 @@ func TestSeparateProcesses(t *testing.T) {
 	var sidecars, members []*proc
 	var vps *proc
 	t.Cleanup(func() {
+		if t.Failed() { // every program's output, so a failure can be diagnosed from the log
+			for _, p := range append(append([]*proc{vps}, members...), sidecars...) {
+				if p != nil {
+					t.Logf("---- %s output:\n%s", p.name, p.out.String())
+				}
+			}
+		}
 		for _, group := range [][]*proc{{vps}, members, sidecars} {
 			var wg sync.WaitGroup
 			for _, p := range group {
@@ -171,92 +174,15 @@ func TestSeparateProcesses(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
-	c, err := node.OpenClient(ctx, e, keys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pol := e.D.Policies[0]
-	sk, cred, err := c.AddRequester("AU-0", pol.Require)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tids [][]string
-	for b := range nBatches {
-		var txs []phase1.Committed
-		var ids []string
-		for i := range nTx {
-			tid := fmt.Sprintf("p-%d-%d", b, i)
-			tx, err := phase1.CommitTransaction(tid, "DO-1", "record", pol, time.Now().UnixNano(),
-				[]byte("original content of "+tid), rand.Reader)
-			if err != nil {
-				t.Fatal(err)
-			}
-			txs, ids = append(txs, tx), append(ids, tid)
-		}
-		if _, err := c.AddBatch(txs); err != nil {
-			t.Fatal(err)
-		}
-		tids = append(tids, ids)
-	}
-
 	// Four redactions on two batches. How they split into rounds depends on arrival times
-	// (adaptive batch formation), so the checks below hold for any split.
-	type sent struct {
-		tid string
-		c   payload.Content
-	}
-	var all []sent
-	for _, tid := range []string{tids[0][1], tids[0][5], tids[0][6], tids[1][3]} {
-		content, err := phase2.NewContent([]byte("redacted "+tid), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sr, err := phase2.BuildRequest("AU-0", sk, tid, pol.Ops[0], content, c.L.Epoch().E, time.Now(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := c.VPS.Submit(sr, content, cred); err != nil {
-			t.Fatalf("submit %s: %v", tid, err)
-		}
-		all = append(all, sent{tid, content})
-	}
-	t0 := time.Now()
-	for _, s := range all {
-		if err := c.WaitApplied(ctx, s.tid, s.c.Commit()); err != nil {
-			t.Fatalf("%s not finalized: %v", s.tid, err)
-		}
-	}
-	t.Logf("all %d redactions finalized %v after the last submission", len(all), time.Since(t0).Round(time.Millisecond))
-
-	// Every node's store holds the new payload (Phase 4 Step 4 replacement). Replacement
-	// follows each node's own replica, so wait for it.
-	for _, s := range all {
-		for i, st := range c.Stores {
-			for {
-				got, ok := st.Get(s.tid)
-				if ok && bytes.Equal(got.M, s.c.M) {
-					break
-				}
-				if ctx.Err() != nil {
-					t.Fatalf("store %d: %s not replaced", i, s.tid)
-				}
-				time.Sleep(100 * time.Millisecond)
-			}
-		}
-	}
-	for b := range nBatches {
-		st, _, err := c.L.Batch(uint64(b))
-		if err != nil || st.V < 1 {
-			t.Fatalf("batch %d: version %d, %v; want at least one adaptation", b, st.V, err)
-		}
-		m := wire.StateMessage(uint64(b), st.MR, st.V)
-		if ch, err := e.Scheme.Hash(e.Ep.PK, m[:], st.R); err != nil || !ch.Equal(st.CH) {
-			t.Fatalf("batch %d: new opening does not hash to CH_b: %v", b, err)
-		}
-	}
-	if err := c.Close(); err != nil {
+	// (adaptive batch formation), so the checks hold for any split.
+	picks := []node.Pick{{B: 0, Pos: 1}, {B: 0, Pos: 5}, {B: 0, Pos: 6}, {B: 1, Pos: 3}}
+	res, err := node.Smoke(ctx, e, keys, node.SmokeInput{Batches: nBatches, Tx: nTx, Picks: picks, Poll: poll})
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("all %d redactions finalized %v after the last submission", res.Finalized, res.Wait.Round(time.Millisecond))
+	all := picks
 
 	// The coordinators' round logs: every finalized request appears once, with no error, and
 	// each round adapts each batch it touches exactly once (eq:adapt-count). A coordinator

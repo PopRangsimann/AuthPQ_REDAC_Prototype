@@ -86,7 +86,7 @@ func Deal(ctx context.Context, in DealerInput) (deploy.Deployment, error) {
 			return deploy.Deployment{}, err
 		}
 	}
-	c, chainID, err := besu.Dial(ctx, topo.VPS.RPC) // any node of the network will do
+	c, chainID, err := Env{Topo: topo}.dial(ctx, topo.VPS.RPC) // any node of the network will do
 	if err != nil {
 		return deploy.Deployment{}, err
 	}

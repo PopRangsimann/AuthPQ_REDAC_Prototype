@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"path/filepath"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ import (
 	"authpq-redac/internal/rpc"
 	"authpq-redac/internal/sidecar"
 	"authpq-redac/internal/transport"
+	"github.com/ethereum/go-ethereum/ethclient"
 
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -74,7 +76,7 @@ func pqchScheme(path string) (*pqch.Scheme, error) {
 
 // openReplica connects to a Besu node and follows the deployment's contract until ctx ends.
 func (e Env) openReplica(ctx context.Context, rpcURL string) (*besu.Replica, error) {
-	c, chainID, err := besu.Dial(ctx, rpcURL)
+	c, chainID, err := e.dial(ctx, rpcURL)
 	if err != nil {
 		return nil, err
 	}
@@ -403,3 +405,28 @@ func (x *rounds) waitFor(ctx context.Context, d time.Duration) {
 }
 
 func (e Env) vpsKey() (sig.PublicKey, error) { return sig.ParsePublicKey(e.D.VPSKey) }
+
+// dialRetry is how often a node retries a Besu endpoint that is not up yet. Source: the
+// network's block period (1 s, deploy/besu genesis): nothing is missed by retrying once a block.
+const dialRetry = time.Second
+
+// dial connects to a Besu node, retrying while it is starting, for at most the topology's
+// write timeout (containers start together; the network may still be coming up).
+func (e Env) dial(ctx context.Context, url string) (*ethclient.Client, *big.Int, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.Topo.WriteTimeout.D())
+	defer cancel()
+	for {
+		c, id, err := besu.Dial(ctx, url)
+		if err == nil {
+			return c, id, nil
+		}
+		if c != nil {
+			c.Close()
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, fmt.Errorf("node: %s: %w", url, err)
+		case <-time.After(dialRetry):
+		}
+	}
+}

@@ -4,18 +4,32 @@ Prototype and experiment harness for the paper *AuthPQ-REDAC* (see `papers/Our S
 The full design is in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md); this file only
 describes where things live.
 
-Status: M1 + M2 + M3 + M4 done — PQCH parameters chosen by `params/run_estimator.sh` (result in
-`params/pqch_params.json`); crypto core; all four phases on the in-memory ledger with the
-attack tests of plan §7.4; local M3 pilot of E2a and E3(a) (`cmd/pilot`, not for the paper).
-M4: the Besu network, the `BatchRegistry` contract, the Besu ledger client and the validator
-sidecars, all tests passing on the live network (in one process). Next: M5 (each role in its
-own process). The other binaries in `cmd/` are still skeletons.
-Milestone status and the dated progress log: [IMPLEMENTATION_PLAN.md §9](IMPLEMENTATION_PLAN.md#9-milestones).
+Status: M1–M5 done. PQCH parameters chosen by `params/run_estimator.sh` (result in
+`params/pqch_params.json`); crypto core; all four phases with the attack tests of plan §7.4, on
+the in-memory ledger and on the Besu network; every role as its own program (dealer, member,
+sidecar, VPS) talking over TCP, also packaged as Docker containers. Next: M6 (baselines and
+ablations). `cmd/loadgen`, `cmd/runner`, `cmd/calibrate` and `cmd/microbench` are still
+skeletons (M7). Milestone status, the dated progress log and the prototype's limitations:
+[IMPLEMENTATION_PLAN.md §9](IMPLEMENTATION_PLAN.md#9-milestones).
 
-Run all tests: `CGO_ENABLED=0 go test ./...`
+Run all tests (in memory): `CGO_ENABLED=0 go test ./...`
 
-Run the protocol and attack tests on the Besu network: start it with `deploy/besu/up.sh`, then
-`AUTHPQ_BESU_RPC=ws://127.0.0.1:8546 CGO_ENABLED=0 go test ./test/attacks/ ./internal/ledger/besu/`.
+On the Besu network (start it first with `sh deploy/besu/up.sh`):
+
+```sh
+export AUTHPQ_BESU_RPC=ws://127.0.0.1:8546
+CGO_ENABLED=0 go test ./test/attacks/ ./internal/ledger/besu/       # roles in one process
+AUTHPQ_TRANSPORT=tcp CGO_ENABLED=0 go test ./test/attacks/          # members over TCP
+CGO_ENABLED=0 go test ./test/process/                               # every role its own process
+```
+
+The whole stack in Docker (builds the image, resets the chain):
+
+```sh
+sh deploy/stack/up.sh      # 4 Besu validators, dealer, 4 sidecars, 4 members, VPS
+sh deploy/stack/smoke.sh   # functional check: anchor, redact, verify (not a measurement)
+sh deploy/stack/down.sh    # stop everything and delete its volumes
+```
 
 ## Layout
 
@@ -30,10 +44,11 @@ AuthPQ_REDAC_Prototype/
 │   └── Scheme [1]/  Scheme [26]/  Scheme [32]/    baseline papers
 │
 ├── cmd/                        one binary per process (plan §2.2)
-│   ├── dealer/                 one-time trusted PQCH setup
+│   ├── dealer/                 one-time setup: keys, PQCH DistSetup, contract, registrations
 │   ├── vps/                    Validation and Policy Service (Phase 2)
-│   ├── member/                 committee member; coordinator/executor roles rotate
+│   ├── member/                 committee member; the coordinator role rotates by round
 │   ├── sidecar/                verification sidecar beside each Besu validator
+│   ├── smoke/                  functional check of a running deployment
 │   ├── loadgen/                open-loop workload generator
 │   ├── runner/                 run orchestration: sweeps, resets, log collection
 │   ├── calibrate/              calibration runs that place the sweep points
@@ -63,13 +78,16 @@ AuthPQ_REDAC_Prototype/
 │   │   ├── memory/             in-memory ledger (M3)
 │   │   └── besu/               Besu QBFT client (M4): contract wrapper, event codec,
 │   │                           chain replica (rebuilds state from events), ledger client
-│   ├── payload/                per-node payload store (in-memory in M3; bbolt in M5)
-│   ├── roles/                  VPS, committee member, issuer: state + calls into the phases
-│   ├── cluster/                every role in one process, over a pluggable ledger backend
+│   ├── payload/                per-node payload store: in memory, or on disk (bbolt)
+│   ├── roles/                  VPS, committee member, issuer; Peer = a member, local or remote
+│   ├── cluster/                the coordinator, and every role in one process (tests, pilot)
 │   │   └── besunet/            backend on the Besu network: fresh contract, 4 sidecars, accounts
 │   ├── clock/                  real and manual clocks (time rules are testable)
 │   ├── sidecar/                sidecar verification + attestation service (D6)
 │   ├── transport/              TCP + CBOR messaging
+│   ├── rpc/                    the roles' services and clients over the transport
+│   ├── deploy/                 topology, deployment and key files
+│   ├── node/                   each program's runner, the dealer, the client (admin, requesters)
 │   ├── baselines/              M6 — processing models of the baselines
 │   │   ├── bli/                Scheme [1]
 │   │   ├── bliu/               Scheme [26]
@@ -79,17 +97,21 @@ AuthPQ_REDAC_Prototype/
 │   └── metrics/                timestamps, counters, CPU time, CSV, environment log
 │
 ├── test/attacks/               protocol attack tests, one per security claim (plan §7.4)
+├── test/process/               every role as its own OS process against Besu (M5)
 ├── test/lint/                  repository checks, e.g. no magic numbers (ground rule 4)
 │
 ├── config/                     all parameters live here, never in code (plan §8)
 │   ├── experiments/            one file per experiment: E1, E2a, E2b, E3
-│   └── topology/               which container runs on which host: local, EC2
+│   ├── protocol/               protocol parameters (functional.json for tests and the stack)
+│   ├── policies/               policy directories given to the dealer
+│   └── topology/               which program listens where: local processes, Docker, EC2
 ├── params/                     lattice-estimator script and output (M1)
 ├── contracts/                  BatchRegistry.sol and its tests
 │   └── build/                  compiled ABI + bytecode (committed)
 ├── deploy/
-│   ├── docker/                 multi-architecture Dockerfiles
-│   ├── compose/                Docker Compose files
+│   ├── docker/                 one multi-architecture image with every program
+│   ├── compose/                besu.yml (validators), stack.yml (the prototype's programs)
+│   ├── stack/                  up / smoke / down scripts for the whole stack
 │   └── besu/                   genesis and validator configuration
 ├── infra/                      EC2 provisioning and teardown (M9)
 ├── docs/                       baselines.md and other written notes
