@@ -1,0 +1,36 @@
+{
+  "_sources": {
+    "blockperiodseconds": "plan §8: the smallest stable block period of Besu 25.6.0 (1 s). Besu 25.6 also has the experimental option xblockperiodmilliseconds; a sub-second sweep is possible later and would be reported",
+    "epochlength": "Besu QBFT documentation example value; only controls validator-vote checkpoints, which the experiments do not use",
+    "requesttimeoutseconds": "Besu QBFT documentation guidance: at least twice the block period",
+    "gasLimit": "set high so that the block gas limit never binds; gas is measured and reported, not limited (plan §5)",
+    "zeroBaseFee": "permissioned network without fees (Besu free-gas configuration), so accounts need no balance",
+    "count": "4 QBFT validators (plan §2.2, decision D6: attestation quorum 3 of 4)",
+    "chainId": "arbitrary private chain id, not used by any public network"
+  },
+  "genesis": {
+    "config": {
+      "chainId": 1337042,
+      "londonBlock": 0,
+      "zeroBaseFee": true,
+      "qbft": {
+        "blockperiodseconds": 1,
+        "epochlength": 30000,
+        "requesttimeoutseconds": 4
+      }
+    },
+    "nonce": "0x0",
+    "timestamp": "0x58ee40ba",
+    "gasLimit": "0x1fffffffffffff",
+    "difficulty": "0x1",
+    "mixHash": "0x63746963616c2062797a616e74696e65206661756c7420746f6c6572616e6365",
+    "coinbase": "0x0000000000000000000000000000000000000000",
+    "alloc": {}
+  },
+  "blockchain": {
+    "nodes": {
+      "generate": true,
+      "count": 4
+    }
+  }
+}

@@ -1,0 +1,96 @@
+# M4: four Besu QBFT validators on one Docker network.
+# Start: sh deploy/besu/up.sh (after sh deploy/besu/generate.sh). Stop: sh deploy/besu/down.sh
+# JSON-RPC (HTTP and WebSocket) of node 1 is published on the host for the Go client and
+# tests; every node serves RPC inside the network for its sidecar (M4 step 4).
+services:
+  node1:
+    image: hyperledger/besu:25.6.0
+    volumes:
+      - ../besu/network:/network:ro
+    command:
+      - "--node-private-key-file=/network/node1/key"
+      - "--genesis-file=/network/genesis.json"
+      - "--data-path=/opt/besu/data"
+      - "--min-gas-price=0"
+      - "--rpc-http-enabled"
+      - "--rpc-http-host=0.0.0.0"
+      - "--rpc-http-api=ETH,NET,QBFT,WEB3,TXPOOL"
+      - "--host-allowlist=*"
+      - "--rpc-ws-enabled"
+      - "--rpc-ws-host=0.0.0.0"
+      - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
+      - "--profile=ENTERPRISE"
+    ports:
+      - "127.0.0.1:8545:8545"
+      - "127.0.0.1:8546:8546"
+    networks:
+      pbn:
+        ipv4_address: 172.28.0.11
+  node2:
+    image: hyperledger/besu:25.6.0
+    volumes:
+      - ../besu/network:/network:ro
+    command:
+      - "--node-private-key-file=/network/node2/key"
+      - "--bootnodes=enode://${NODE1_PUB}@172.28.0.11:30303"
+      - "--genesis-file=/network/genesis.json"
+      - "--data-path=/opt/besu/data"
+      - "--min-gas-price=0"
+      - "--rpc-http-enabled"
+      - "--rpc-http-host=0.0.0.0"
+      - "--rpc-http-api=ETH,NET,QBFT,WEB3,TXPOOL"
+      - "--host-allowlist=*"
+      - "--rpc-ws-enabled"
+      - "--rpc-ws-host=0.0.0.0"
+      - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
+      - "--profile=ENTERPRISE"
+    networks:
+      pbn:
+        ipv4_address: 172.28.0.12
+  node3:
+    image: hyperledger/besu:25.6.0
+    volumes:
+      - ../besu/network:/network:ro
+    command:
+      - "--node-private-key-file=/network/node3/key"
+      - "--bootnodes=enode://${NODE1_PUB}@172.28.0.11:30303"
+      - "--genesis-file=/network/genesis.json"
+      - "--data-path=/opt/besu/data"
+      - "--min-gas-price=0"
+      - "--rpc-http-enabled"
+      - "--rpc-http-host=0.0.0.0"
+      - "--rpc-http-api=ETH,NET,QBFT,WEB3,TXPOOL"
+      - "--host-allowlist=*"
+      - "--rpc-ws-enabled"
+      - "--rpc-ws-host=0.0.0.0"
+      - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
+      - "--profile=ENTERPRISE"
+    networks:
+      pbn:
+        ipv4_address: 172.28.0.13
+  node4:
+    image: hyperledger/besu:25.6.0
+    volumes:
+      - ../besu/network:/network:ro
+    command:
+      - "--node-private-key-file=/network/node4/key"
+      - "--bootnodes=enode://${NODE1_PUB}@172.28.0.11:30303"
+      - "--genesis-file=/network/genesis.json"
+      - "--data-path=/opt/besu/data"
+      - "--min-gas-price=0"
+      - "--rpc-http-enabled"
+      - "--rpc-http-host=0.0.0.0"
+      - "--rpc-http-api=ETH,NET,QBFT,WEB3,TXPOOL"
+      - "--host-allowlist=*"
+      - "--rpc-ws-enabled"
+      - "--rpc-ws-host=0.0.0.0"
+      - "--rpc-ws-api=ETH,NET,QBFT,WEB3"
+      - "--profile=ENTERPRISE"
+    networks:
+      pbn:
+        ipv4_address: 172.28.0.14
+networks:
+  pbn:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
