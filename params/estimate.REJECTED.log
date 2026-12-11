@@ -1,0 +1,122 @@
+usvp                 :: rop: ≈2^182.2, red: ≈2^182.2, δ: 1.002902, β: 624, d: 2597, tag: usvp
+dual_hybrid          :: rop: ≈2^180.2, red: ≈2^180.2, guess: ≈2^175.2, β: 617, p: 14, ζ: 0, t: 40, β': 617, N: ≈2^127.5, m: 1280
+lattice  :: rop: ≈2^176.1, red: ≈2^176.1, sieve: ≈2^-332.2, β: 603, η: 603, ζ: 1, d: 2815, prob: 1, ↻: 1, tag: infinity
+target: ML-DSA-65 MLWE 180.2, MSIS 176.1 -> T = 176.1
+lattice  :: rop: ≈2^68.3, red: ≈2^68.3, sieve: ≈2^-332.2, β: 234, η: 234, ζ: 1, d: 8191, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^72.7, red: ≈2^72.7, sieve: ≈2^-332.2, β: 249, η: 249, ζ: 1, d: 8703, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^81.2, red: ≈2^81.2, sieve: ≈2^-332.2, β: 278, η: 278, ζ: 1, d: 9215, prob: 0.998, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^87.0, red: ≈2^87.0, sieve: ≈2^-332.2, β: 298, η: 298, ζ: 1, d: 9727, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^93.7, red: ≈2^93.7, sieve: ≈2^-332.2, β: 321, η: 321, ζ: 1, d: 10239, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^85.6, red: ≈2^85.6, sieve: ≈2^-332.2, β: 293, η: 293, ζ: 1, d: 10751, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^91.1, red: ≈2^91.1, sieve: ≈2^-332.2, β: 312, η: 312, ζ: 1, d: 11263, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^96.7, red: ≈2^96.7, sieve: ≈2^-332.2, β: 331, η: 331, ζ: 1, d: 11775, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^102.5, red: ≈2^102.5, sieve: ≈2^-332.2, β: 351, η: 351, ζ: 0, d: 12288, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^108.3, red: ≈2^108.3, sieve: ≈2^-332.2, β: 371, η: 371, ζ: 0, d: 12800, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^113.9, red: ≈2^113.9, sieve: ≈2^-332.2, β: 390, η: 390, ζ: 0, d: 13312, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^119.7, red: ≈2^119.7, sieve: ≈2^-332.2, β: 410, η: 410, ζ: 0, d: 13824, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^125.6, red: ≈2^125.6, sieve: ≈2^-332.2, β: 430, η: 430, ζ: 0, d: 14336, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^131.1, red: ≈2^131.1, sieve: ≈2^-332.2, β: 449, η: 449, ζ: 0, d: 14848, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^136.9, red: ≈2^136.9, sieve: ≈2^-332.2, β: 469, η: 469, ζ: 0, d: 15360, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^142.8, red: ≈2^142.8, sieve: ≈2^-332.2, β: 489, η: 489, ζ: 0, d: 15872, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^148.6, red: ≈2^148.6, sieve: ≈2^-332.2, β: 509, η: 509, ζ: 1, d: 16383, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^154.2, red: ≈2^154.2, sieve: ≈2^-332.2, β: 528, η: 528, ζ: 1, d: 16895, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^160.0, red: ≈2^160.0, sieve: ≈2^-332.2, β: 548, η: 548, ζ: 1, d: 17407, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^56.6, red: ≈2^56.6, sieve: ≈2^-332.2, β: 194, η: 194, ζ: 1, d: 8191, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^60.4, red: ≈2^60.4, sieve: ≈2^-332.2, β: 207, η: 207, ζ: 1, d: 8703, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^68.0, red: ≈2^68.0, sieve: ≈2^-332.2, β: 233, η: 233, ζ: 1, d: 9215, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^73.0, red: ≈2^73.0, sieve: ≈2^-332.2, β: 250, η: 250, ζ: 1, d: 9727, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^78.8, red: ≈2^78.8, sieve: ≈2^-332.2, β: 270, η: 270, ζ: 1, d: 10239, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^84.7, red: ≈2^84.7, sieve: ≈2^-332.2, β: 290, η: 290, ζ: 1, d: 10751, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^76.8, red: ≈2^76.8, sieve: ≈2^-332.2, β: 263, η: 263, ζ: 1, d: 11263, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^81.8, red: ≈2^81.8, sieve: ≈2^-332.2, β: 280, η: 280, ζ: 1, d: 11775, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^86.7, red: ≈2^86.7, sieve: ≈2^-332.2, β: 297, η: 297, ζ: 0, d: 12288, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^91.7, red: ≈2^91.7, sieve: ≈2^-332.2, β: 314, η: 314, ζ: 0, d: 12800, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^96.7, red: ≈2^96.7, sieve: ≈2^-332.2, β: 331, η: 331, ζ: 0, d: 13312, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^101.9, red: ≈2^101.9, sieve: ≈2^-332.2, β: 349, η: 349, ζ: 0, d: 13824, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^106.9, red: ≈2^106.9, sieve: ≈2^-332.2, β: 366, η: 366, ζ: 0, d: 14336, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^111.8, red: ≈2^111.8, sieve: ≈2^-332.2, β: 383, η: 383, ζ: 0, d: 14848, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^116.8, red: ≈2^116.8, sieve: ≈2^-332.2, β: 400, η: 400, ζ: 0, d: 15360, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^122.1, red: ≈2^122.1, sieve: ≈2^-332.2, β: 418, η: 418, ζ: 0, d: 15872, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^127.0, red: ≈2^127.0, sieve: ≈2^-332.2, β: 435, η: 435, ζ: 1, d: 16383, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^132.3, red: ≈2^132.3, sieve: ≈2^-332.2, β: 453, η: 453, ζ: 1, d: 16895, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^137.2, red: ≈2^137.2, sieve: ≈2^-332.2, β: 470, η: 470, ζ: 1, d: 17407, prob: 1, ↻: 1, tag: infinity
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=512, q=15361, length_bound=8208, m=8192, norm=+Infinity, tag='PQCH-SIS N=512 q=15361 k=14 beta=4104') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^95.2, red: ≈2^95.2, δ: 1.004580, β: 326, d: 992, tag: usvp
+dual_hybrid          :: rop: ≈2^93.8, red: ≈2^93.7, guess: ≈2^88.7, β: 321, p: 5, ζ: 0, t: 30, β': 321, N: ≈2^66.3, m: 512
+N=512 eta=3 b=14 q=15361 beta=4104: SIS inf, RLWE 93.8
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=512, q=15361, length_bound=10944, m=8192, norm=+Infinity, tag='PQCH-SIS N=512 q=15361 k=14 beta=5472') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^99.0, red: ≈2^99.0, δ: 1.004461, β: 339, d: 1005, tag: usvp
+dual_hybrid          :: rop: ≈2^98.1, red: ≈2^98.1, guess: ≈2^89.1, β: 336, p: 5, ζ: 0, t: 30, β': 336, N: ≈2^69.7, m: 512
+N=512 eta=4 b=14 q=15361 beta=5472: SIS inf, RLWE 98.1
+lattice  :: rop: ≈2^152.1, red: ≈2^152.1, sieve: ≈2^-332.2, β: 521, η: 521, ζ: 1, d: 16383, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^159.4, red: ≈2^159.4, sieve: ≈2^-332.2, β: 546, η: 546, ζ: 1, d: 17407, prob: 1, ↻: 1, tag: infinity
+lattice  :: rop: ≈2^182.8, red: ≈2^182.8, sieve: ≈2^-332.2, β: 626, η: 626, ζ: 1, d: 18431, prob: 1, ↻: 1, tag: infinity
+usvp                 :: rop: ≈2^170.2, red: ≈2^170.2, δ: 1.003049, β: 583, d: 1879, tag: usvp
+dual_hybrid          :: rop: ≈2^162.8, red: ≈2^162.1, guess: ≈2^161.4, β: 555, p: 3, ζ: 0, t: 90, β': 555, N: ≈2^114.7, m: 1024
+N=1024 eta=1 b=16 q=61441 beta=2073: SIS 182.8, RLWE 162.8
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=1024, q=12289, length_bound=7758, m=16384, norm=+Infinity, tag='PQCH-SIS N=1024 q=12289 k=14 beta=3879') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^218.4, red: ≈2^218.4, δ: 1.002540, β: 748, d: 1897, tag: usvp
+dual_hybrid          :: rop: ≈2^208.1, red: ≈2^207.6, guess: ≈2^206.3, β: 711, p: 4, ζ: 20, t: 70, β': 711, N: ≈2^146.7, m: 1024
+N=1024 eta=2 b=14 q=12289 beta=3879: SIS inf, RLWE 208.1
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=1024, q=12289, length_bound=11636, m=16384, norm=+Infinity, tag='PQCH-SIS N=1024 q=12289 k=14 beta=5818') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^229.2, red: ≈2^229.2, δ: 1.002451, β: 785, d: 1968, tag: usvp
+dual_hybrid          :: rop: ≈2^219.9, red: ≈2^219.9, guess: ≈2^209.0, β: 753, p: 5, ζ: 10, t: 70, β': 753, N: ≈2^155.6, m: 1024
+N=1024 eta=3 b=14 q=12289 beta=5818: SIS inf, RLWE 219.9
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=1024, q=18433, length_bound=16058, m=17408, norm=+Infinity, tag='PQCH-SIS N=1024 q=18433 k=15 beta=8029') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^226.3, red: ≈2^226.3, δ: 1.002474, β: 775, d: 1986, tag: usvp
+dual_hybrid          :: rop: ≈2^217.8, red: ≈2^217.8, guess: ≈2^211.4, β: 746, p: 5, ζ: 10, t: 70, β': 746, N: ≈2^154.1, m: 1024
+N=1024 eta=4 b=15 q=18433 beta=8029: SIS inf, RLWE 217.8
+lattice  :: rop: ≈2^330.3, red: ≈2^330.3, sieve: ≈2^-332.2, β: 1131, η: 1131, ζ: 1, d: 32767, prob: 1, ↻: 1, tag: infinity
+usvp                 :: rop: ≈2^452.6, red: ≈2^452.6, δ: 1.001458, β: 1550, d: 3588, tag: usvp
+dual_hybrid          :: rop: ≈2^422.4, red: ≈2^422.2, guess: ≈2^418.8, β: 1446, p: 3, ζ: 10, t: 240, β': 1446, N: ≈2^299.3, m: ≈2^11.0
+N=2048 eta=1 b=14 q=12289 beta=2750: SIS 330.3, RLWE 422.4
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.ADPS16 object at 0x7fff9810f710>, red_shape_model='lgsa') on SISParameters(n=2048, q=12289, length_bound=10998, m=32768, norm=+Infinity, tag='PQCH-SIS N=2048 q=12289 k=14 beta=5499') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+usvp                 :: rop: ≈2^488.2, red: ≈2^488.2, δ: 1.001374, β: 1672, d: 3684, tag: usvp
+dual_hybrid          :: rop: ≈2^459.3, red: ≈2^459.0, guess: ≈2^457.0, β: 1572, p: 4, ζ: 50, t: 160, β': 1572, N: ≈2^325.1, m: ≈2^11.0
+N=2048 eta=2 b=14 q=12289 beta=5499: SIS inf, RLWE 459.3
+lattice  :: rop: ≈2^317.7, red: ≈2^317.7, sieve: ≈2^-332.2, β: 1088, η: 1088, ζ: 1, d: 36863, prob: 1, ↻: 1, tag: infinity
+usvp                 :: rop: ≈2^435.7, red: ≈2^435.7, δ: 1.001502, β: 1492, d: 3855, tag: usvp
+dual_hybrid          :: rop: ≈2^414.7, red: ≈2^414.6, guess: ≈2^409.9, β: 1420, p: 4, ζ: 40, t: 140, β': 1420, N: ≈2^294.0, m: ≈2^11.0
+N=2048 eta=3 b=16 q=61441 beta=8817: SIS 317.7, RLWE 414.7
+lattice  :: rop: ≈2^301.1, red: ≈2^301.1, sieve: ≈2^-332.2, β: 1031, η: 1031, ζ: 1, d: 36863, prob: 1, ↻: 1, tag: infinity
+usvp                 :: rop: ≈2^448.5, red: ≈2^448.5, δ: 1.001468, β: 1536, d: 3854, tag: usvp
+dual_hybrid          :: rop: ≈2^428.1, red: ≈2^427.5, guess: ≈2^426.5, β: 1464, p: 5, ζ: 20, t: 150, β': 1464, N: ≈2^302.8, m: ≈2^11.0
+N=2048 eta=4 b=16 q=61441 beta=11756: SIS 301.1, RLWE 428.1
+bkw                  :: rop: ≈2^292.5, m: ≈2^278.2, mem: ≈2^276.2, b: 20, t1: 1, t2: 21, ℓ: 19, #cod: 887, #top: 2, #test: 115, tag: coded-bkw
+usvp                 :: rop: ≈2^240.1, red: ≈2^240.1, δ: 1.002540, β: 748, d: 1897, tag: usvp
+bdd                  :: rop: ≈2^236.3, red: ≈2^235.3, svp: ≈2^235.2, β: 731, η: 766, d: 1903, tag: bdd
+dual                 :: rop: ≈2^250.1, mem: ≈2^168.1, m: 957, β: 780, d: 1981, ↻: 1, tag: dual
+dual_hybrid          :: rop: ≈2^229.8, red: ≈2^229.7, guess: ≈2^226.2, β: 707, p: 4, ζ: 20, t: 80, β': 695, N: ≈2^142.8, m: 1024
+Algorithm functools.partial(<estimator.sis_lattice.SISLattice object at 0x7fff98143800>, red_cost_model=<estimator.reduction.MATZOV object at 0x7fff9810f7d0>, red_shape_model=<function GSA at 0x7fff98132f20>) on SISParameters(n=1024, q=12289, length_bound=7758, m=16384, norm=+Infinity, tag='PQCH-SIS N=1024 q=12289 k=14 beta=3879') failed with SIS trivially easy. Please set norm bound < (q-1)/2.
+bkw                  :: rop: ≈2^386.0, m: ≈2^371.9, mem: ≈2^372.9, b: 16, t1: 0, t2: 31, ℓ: 15, #cod: 1184, #top: 0, #test: 98, tag: coded-bkw
+usvp                 :: rop: ≈2^206.2, red: ≈2^206.2, δ: 1.002902, β: 624, d: 2597, tag: usvp
+bdd                  :: rop: ≈2^203.8, red: ≈2^203.2, svp: ≈2^202.2, β: 613, η: 648, d: 2603, tag: bdd
+dual                 :: rop: ≈2^212.1, mem: ≈2^141.3, m: 1400, β: 641, d: 2680, ↻: 1, tag: dual
+dual_hybrid          :: rop: ≈2^204.0, red: ≈2^204.0, guess: ≈2^197.9, β: 613, p: 11, ζ: 10, t: 40, β': 608, N: ≈2^125.8, m: 1280
+lattice  :: rop: ≈2^201.5, red: ≈2^200.5, sieve: ≈2^200.5, β: 603, η: 600, ζ: 0, d: 2816, prob: 1, ↻: 1, tag: infinity
+{
+  "chosen": {
+    "N": 1024,
+    "eta": 2,
+    "b": 14,
+    "q": 12289,
+    "k": 14,
+    "beta_inf": 3879,
+    "pk_bits": 229376
+  },
+  "lambda_correctness": 177,
+  "rough": {
+    "target": 176.076,
+    "target_mlwe": 180.20994154187383,
+    "target_msis": 176.076
+  },
+  "full": {
+    "pqch_rlwe": 229.7968813982755,
+    "pqch_sis": Infinity,
+    "target_mlwe": 203.7665591450464,
+    "target_msis": 201.50709042877958,
+    "meets_target": true
+  },
+  "estimator_commit": "67e4e7d7f658b572128c22698a0fb6226e1e8358"
+}
+sage image: sha256:310dfe23fc786f3a5a06a7b0387c60201ec79b32c0db941b7624505ee5edb565

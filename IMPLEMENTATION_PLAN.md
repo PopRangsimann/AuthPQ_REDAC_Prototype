@@ -1,0 +1,596 @@
+# AuthPQ-REDAC Prototype — Implementation Plan (v2)
+
+Status: **plan only, no code yet**
+- v1: 2026-12-10
+- v2: 2026-12-11 — aligned with the latest paper (Phases 1–4 and Security Analysis as revised)
+- v2.1: 2026-12-11 — two run environments: local first, reported measurements on AWS EC2
+
+| Item | Location |
+|---|---|
+| Paper (master copy) | `papers/Our Scheme/AuthPQ_REDAC_ConferenceV.md` (+ `.pdf`) |
+| Older copy (do not edit in parallel) | `../AuthPQ_REDAC_ConferenceV/main.md` — differs only by a template title line and one typo |
+| Revision log | `../AuthPQ_REDAC_ConferenceV/REVISION_LOG.md` |
+| Baseline papers | `papers/Scheme [1]/`, `papers/Scheme [26]/`, `papers/Scheme [32]/` |
+| Code location | `/Users/artizz/Downloads/AuthPQ_REDAC_Prototype/` |
+| Run environments | **Local:** Apple M2 (8 cores, 16 GB), Docker Desktop — development, tests, pilot runs. **AWS EC2:** all measurements reported in the paper (§2.3) |
+
+Equations are referred to by their LaTeX labels (e.g. `eq:freshness-gate`), because printed
+numbers shift when equations change.
+
+### What changed from v1
+- Phase 4 now follows the paper's **lock → signed shares recorded on the PBN → permissionless
+  finalization → lock expiry** flow, instead of a single compare-and-swap update.
+- Added the paper's mechanisms v1 had missed: spot-check window `Δ_S` with evidence and
+  re-proposal, reference height `h_r`, rotating coordinator, overdue / anti-censorship rule,
+  one-request-per-`TID` selection, payload staging and deletion, revocation at Phases 3 and 4,
+  share verification (property iv), epoch resharing.
+- PQCH: norm bound on `r`, adaptation from the anchored opening (so `r` does not grow with the
+  number of redactions), prime `q`, share-verification data.
+- Baseline B-Xue corrected: Scheme [32] has **no redaction committee**.
+- Experiments reduced to the paper's **three topics (E1, E2, E3)**. The ablations and the
+  spot-check cost are folded into them as extra series. The paper's predicted numbers,
+  curve shapes and scheme comparisons are **not** used anywhere.
+- Added a parameter register (§8), new decisions D6–D7 (§10), and a list of paper-text
+  changes this plan implies (§11).
+
+---
+
+## 0. Ground rules
+
+1. **Start fresh from the paper.** The Experimental Evaluation's numbers, curve shapes and
+   claimed comparisons are *predictions* and are ignored. What is kept from it: the three
+   experiment topics, their questions, their swept variables and their initial sweep ranges.
+   The section will be rewritten from the measured results.
+2. **Real cryptography only.** Every signature, hash, Merkle proof, chameleon-hash
+   evaluation, adaptation share, and ledger transaction is actually computed or submitted.
+   Nothing is replaced by `sleep()`, a fixed cost, or a formula.
+3. **Protocol timers are not cost stand-ins.** Waits that the paper itself requires
+   (`Δ_S`, `T_max`, lock timeout, block period, freshness window) are real protocol timers.
+   Their values are derived (§8), never tuned to change a result.
+4. **No magic numbers, no hard-coding.**
+   - Every parameter lives in one config file (`config/*.yaml`), never in code.
+   - Every value in the config has a written source in §8: a standard (FIPS 202, FIPS 204),
+     the paper, a security estimate, a derivation, or "swept in experiment X".
+   - Code contains no expected results, no thresholds tuned to make a scheme look better,
+     and no special cases for one scheme.
+   - Enforced automatically by `test/lint`: outside config, code may contain no numeric
+     literal other than 0 and 1, except in a `const` declaration whose comment cites its
+     source with `Source:`. The test suite fails otherwise.
+5. **No bias between schemes.**
+   - All schemes share the same crypto library, ledger, workload generator, machine,
+     measurement code, and random seeds.
+   - Every scheme is measured by the same harness; results are written as raw CSV first and
+     plotted by a separate script.
+   - Operation counters (signatures, verifications, hashes, adaptations, transactions,
+     gas, bytes) are logged for every run, so timings can be cross-checked against counts.
+6. **Say what the prototype does not provide.** Anything the paper assumes but the prototype
+   does not implement (e.g. PQCH property iii, PQZK) is written into the paper's
+   Experimental Setup, never left implicit.
+7. **Reported numbers come from EC2 only.** Local runs are for development, tests and
+   pilot runs. Local and EC2 results are never mixed in one figure or table, and calibration
+   (§6) is redone on EC2, because saturation points depend on the hardware.
+8. **Same code and images in both environments.** Only the config changes: the topology
+   file (which host runs which container) and the environment-specific values in §8.
+
+---
+
+## 1. Technology choices
+
+| Component | Choice | Source of parameters |
+|---|---|---|
+| Language | **Go 1.27** (installed) for all protocol code, baselines, sidecars, load generator, harness and run orchestration. One source tree compiles to static binaries for macOS `arm64` (local), Linux `arm64` (Graviton) and Linux `amd64` — see §1.2 | Go version pinned in `go.mod` and in the Docker build image |
+| PQ signature (`PQSIG`) | **ML-DSA-65**, Cloudflare `circl` (`sign/mldsa/mldsa65`) | FIPS 204, security category 3 |
+| Hash (`H`) | **SHA3-256**, Go standard library `crypto/sha3`; SHAKE256 for expanding `u(M)` into Z_q^n | FIPS 202 |
+| Domain separation | Fixed ASCII tags `ST`, `AUTH`, `BID`, `BATCH-AUTH`, `CHG`, `TRANS`, `SHARE`, `NO-PQZK`, plus Merkle leaf/node prefixes | Paper; leaf/node prefixes per RFC 6962 practice |
+| Merkle tree | Binary SHA3-256 tree, leaf prefix `0x00`, node prefix `0x01`; single proofs, multi-proofs, multi-leaf update | Paper (`eq:merkle-root`, `eq:state-check`, `eq:freshness-gate`, `eq:authroot`, `eq:batch-membership`, `eq:coalesced`) |
+| Chameleon hash (`PQCH`) | SIS-based gadget-trapdoor construction (Micciancio–Peikert 2012 style), trapdoor Shamir-shared among the committee — details in §1.1 | Lattice-estimator script and output in `params/` |
+| Secret sharing | Shamir over Z_q (q prime), Lagrange combination | Paper (`eq:pqch-setup`, `eq:pqch-reshare`, `eq:combine`) |
+| PQZK | **Not used in the main runs** (decision D2) — all policies are evaluated directly, `h_i^PQ = H(NO-PQZK)` | Paper allows direct evaluation |
+| Randomness | `crypto/rand` for all keys, nonces, `ρ`, `n_i`, `r_b`, spot-check sampling; a **seeded** PRNG only for workload generation (seed recorded in every result file) | — |
+| Ledger | **Hyperledger Besu, QBFT**, 4 validators in Docker Compose | Besu documentation; block period derived or swept (§8) |
+| Smart contract | `BatchRegistry` (Solidity) — §2.1. Compiled once with a pinned `solc` version; the ABI and bytecode are committed to the repository, so no run needs a compiler. Go bindings generated with `abigen` | Paper Phase 1 Steps 2 and 4, Phase 4 Steps 3–4 |
+| Verification sidecar | One Go process per Besu validator: checks what the EVM cannot (§2.1), holds that node's payload store | Decision D6 |
+| Payload store | Embedded pure-Go key–value store (`bbolt`) per validator sidecar, with a staging area keyed by `RID_i` | Paper Phase 1 Step 3, Phase 2 Step 1, Phase 4 Step 4 |
+| Ledger client | `go-ethereum` `ethclient` over JSON-RPC | — |
+| Messaging | Separate OS processes in Docker, TCP + CBOR | — |
+| Deployment | Docker images built for both `linux/arm64` and `linux/amd64`; a topology file in `config/` maps containers to hosts (one host locally, several EC2 instances later) | §2.3 |
+| Provisioning (EC2) | Scripted create and teardown (Terraform or AWS CLI), kept in `infra/`, so every EC2 run is reproducible and no instance is left running | §2.3 |
+| Plots | Python 3 + matplotlib, reading raw CSV only, exporting PDF; dependencies pinned in `plots/requirements.txt`. Plots are made on the local machine from CSV files copied back from EC2 | — |
+
+### 1.1 PQCH instantiation (how it is real) — ring version (decided 2026-12-11)
+
+The chameleon hash is the **ring** form of the Micciancio–Peikert (2012) gadget trapdoor,
+over `R_q = Z_q[x]/(x^N + 1)`, the same ring structure ML-DSA uses. It was chosen over the
+plain-matrix form because the matrix form at secure parameters makes every adaptation
+artificially expensive (shares of about 150 MB, tens of ms per update), which would exaggerate
+the benefit of coalescing. The ring form is what a real deployment would use, so measured
+savings are not inflated. Code: `internal/crypto/pqch`.
+
+**Keys.**
+- Public key `A = [1, â, b_0, …, b_{k−1}] ∈ R_q^{k+2}`, with `â` uniform.
+- Trapdoor `R = (r1_j, r2_j)_{j<k}`, small polynomials (centered binomial, parameter η).
+- `b_j = 2^j − (r1_j + â·r2_j)`, so that `A·[R; I] = g = (1, 2, …, 2^{k−1})`.
+- `q` is prime with `q ≡ 1 (mod 2N)`, so polynomial products use the NTT; `k = ⌈log₂ q⌉`.
+
+**Hash.** `Hash(pk_CH, M, r)` first rejects any `r ∈ R^{k+2}` with `‖r‖_∞ > β`, then
+returns `A·r + u(M)`, where `u(M)` is the SHAKE256 expansion of `M` into `R_q`. The norm check
+is required: without it, anyone can solve the linear equation and forge collisions.
+
+**Adaptation from the anchored opening.** The initial opening `(M_b⁰, r_b⁰)` is recorded
+when batch `b` is anchored. To move to `M_b'` (`eq:partadapt`):
+- `d = G⁻¹(u(M_b⁰) − u(M_b'))`: k binary polynomials, the bits of each coefficient;
+- `r_b' = r_b⁰ + [R·d ; d]`.
+
+Then `A·r_b' + u(M_b') = A·r_b⁰ + u(M_b⁰) = CH_b`. Starting from the anchored opening keeps
+`‖r_b'‖_∞` under the same bound for every version; adapting from the current `r_b` would make
+`r` grow with each redaction and eventually exceed `β` on busy batches. The paper's interface
+`PartAdapt(td, M_b, r_b, M_b')` is kept; the paper already states that every earlier opening
+stays valid.
+
+**Threshold adaptation.**
+- Every coefficient of `R` (stored in the NTT domain) is Shamir-shared with degree `t−1`;
+  member `X` holds `R_X`.
+- `PartAdapt`: `δ_X = (Σ_j R1_{X,j}·d_j, Σ_j R2_{X,j}·d_j)`, two polynomials.
+- `Combine` (`eq:combine`): `Σ λ_X δ_X = R·d mod q`, lifted to the centred range, then
+  `r_b' = r_b⁰ + [R·d ; d]`. It accepts only if `‖r_b'‖_∞ ≤ β` and `eq:pqch-correct` holds,
+  so fewer than `t` partials, or a bad partial, are rejected.
+
+**Share verification (property iv, verifiability part).** `DistSetup` publishes, for each
+member, `V_{X,j} = R1_{X,j} + â·R2_{X,j}`. A partial is accepted only if
+`δ1 + â·δ2 = Σ_j V_{X,j}·d_j`. A bad partial is kept, with its signature `τ`, as evidence.
+
+**Epochs and resharing (`eq:pqch-reshare`).** At least `t` members of `C_e` each Shamir-share
+`λ_X·R_X` to `C_{e+1}` (threshold `t'`); new shares are the sums, new `V` values are published,
+and `pk_CH` is unchanged. Shares are tagged with their epoch, and `Combine` rejects mixed
+epochs.
+
+**Setup.** `DistSetup` is a one-time trusted dealer. It erases `R` after sharing it.
+
+**Parameters (M1).** `params/estimate.py`, run by `params/run_estimator.sh` with a pinned
+lattice-estimator inside the SageMath image, chooses `N, q, k, η, β` by a fixed rule:
+- **Target:** the estimator's own estimate for ML-DSA-65 (MLWE key recovery and MSIS strong
+  unforgeability), so the chameleon hash is at least as strong as the signatures.
+- **Instances:** trapdoor hiding is RLWE(N, q, CBD(η)); collision resistance is SIS over
+  `A` with infinity-norm bound `2β`.
+- **`β`:** a Hoeffding tail bound with failure probability `2^−T` per adaptation.
+- **Choice:** among secure candidates, the smallest public key. The result is confirmed with
+  the full estimator and stored in `params/pqch_params.json`, which the code reads.
+  **M1 result (2026-12-11, estimator commit 67e4e7d):** N = 2048, q = 12289, k = 14, η = 1,
+  β∞ = 2750. Full estimates: RLWE 2^438, SIS 2^259 (minimum over basis-shape models; GSA gives no
+  finite cost and CN11 crashes inside the estimator on this instance) vs. ML-DSA-65 target
+  min(MLWE 2^204, MSIS 2^202). A first run was rejected: the script treated an uncosted
+  (trivially easy, 2β∞ ≥ (q−1)/2) SIS instance as secure; the script and `pqch.New` now refuse
+  this, and `pqch/testdata/rejected_trivial_sis.json` is a regression test.
+
+**Known limitation (decision D1).** The linear construction is **not key-exposure-free**:
+- A published `r_b' − r_b⁰ = [R·d ; d]` reveals `R·d`, and enough adaptations reveal `R`.
+- Partials `δ_X` reveal `R_X` in the same way.
+
+So property (iii) and the privacy half of property (iv) do not hold. A construction that
+satisfies them would cost at least as much, so the measured PQCH cost is a lower bound.
+The adaptation counts in E3 do not depend on the construction.
+
+### 1.2 Portability rules (same code locally and on EC2)
+
+1. **No cgo.** Every build uses `CGO_ENABLED=0`, so binaries are static and need no C
+   libraries on the host. Every dependency must be pure Go:
+   - `circl` (ML-DSA-65) and `crypto/sha3` are pure Go, with optional assembly for both
+     `arm64` and `amd64`.
+   - `go-ethereum`'s client falls back to a pure-Go secp256k1 implementation without cgo.
+   - `bbolt` for the payload store; no RocksDB or LevelDB bindings.
+   - A CI check fails the build if any package needs cgo.
+2. **One build, three targets.** `GOOS`/`GOARCH` cross-compilation produces
+   `darwin/arm64`, `linux/arm64` and `linux/amd64` binaries. Docker images are built with
+   `docker buildx` for `linux/arm64` and `linux/amd64` and run unchanged on Docker Desktop
+   and on EC2.
+3. **Orchestration in Go, not shell.** Starting runs, sweeps, resets, log collection and
+   environment logging are Go commands. macOS ships BSD tools and Linux ships GNU tools,
+   whose flags differ, so shell scripts are limited to short POSIX `sh` entry points
+   inside containers.
+4. **Third-party images must be multi-architecture.** Besu is used only through an official
+   image tag that publishes both `arm64` and `amd64`; the tag is pinned and checked in M4.
+5. **Environment-specific values live only in config.** Hostnames, the topology file,
+   `δ_net`, instance types and storage paths; nothing in code distinguishes local from EC2.
+6. **Linux-only features run in containers.** `tc netem` and CPU pinning run inside the
+   Linux containers (Docker Desktop's VM locally, the host kernel on EC2).
+7. **One-off tools stay out of the run path.** The lattice-estimator (SageMath) is run once
+   in M1, in a container or on any machine; its output in `params/` is what the code reads.
+   Likewise the optional PQZK micro-benchmark (D2b) would be a separate Rust binary, which
+   cross-compiles to the same targets.
+8. **Checked in both places.** The §7 test suite runs on `darwin/arm64` locally, inside the
+   `linux/arm64` container locally, and on EC2 (M9). Cryptographic known-answer tests
+   produce identical results on every target.
+
+## 2. Mapping paper → code
+
+Every protocol step is a function whose name matches the paper, with the equation label in
+its doc comment, so a reviewer can trace code to paper.
+
+Code is organized **one folder per phase**, `internal/protocol/phase1` … `phase4`, with one
+file per paper step (`stepK_….go`) and a `README.md` describing that phase's process.
+Roles (VPS, member, coordinator, executor) are the binaries in `cmd/`, which call these
+phase functions.
+
+| Paper | File: functions | Labels |
+|---|---|---|
+| **P1 S1** Global and committee setup | `phase1/step1_setup.go`: `GlobalSetup`, `KeyGen`, `DistSetup` (dealer), `Reshare` | `eq:pp`, `eq:pqsig-keygen`, `eq:pqch-setup`, `eq:pqch-reshare`, `eq:reshare-quorum` (`eq:pqzk-setup` not used, D2) |
+| **P1 S2** Policy registration | `phase1/step2_policy.go`: `RegisterPolicy` → on-chain `(PID, pv, CP)` | `eq:policy-commit` |
+| **P1 S3** Transaction commitment | `phase1/step3_transaction.go`: `CommitTransaction` (`Tag_i`, `I_i`, `D_i`, `L_i`; payload to every node) | `eq:tag`, `eq:immutable`, `eq:content-commit`, `eq:radc` |
+| **P1 S4** Batch commitment and anchoring | `phase1/step4_batch.go`: `CommitBatch`, `Anchor` (`CH_b`, state, `r_b⁰`, `TID → (b, pos)` index) | `eq:merkle-root`, `eq:pqch-commit`, `eq:batch-state` |
+| **P2 S1** Request and authentication | `phase2/step1_request.go`: `BuildRequest` (requester), `Authenticate` (signature, epoch, window `[ts_cur − W_R, ts_cur + δ_clk]`, nonce cache kept for `W_R + δ_clk`), `DeriveRID`, `StagePayload` (`H(m'‖ρ') = D'`) | `eq:new-content-commit`, `eq:req`, `eq:req-sign`, `eq:req-verify`, `eq:rid` |
+| **P2 S2** State and policy validation | `phase2/step2_validation.go`: `ResolveState` (latest finalized `S_b`, Merkle proof), `CheckPolicy` (fields hash to `I_i`, `CP_i`, `op_i` permitted) | `eq:tx-state`, `eq:state-check`, `eq:policy-check` (`eq:zk-statement`, `eq:zk-verify` only if D2(b)) |
+| **P2 S3** AVC and attestation | `phase2/step3_avc.go`: `IssueAVC` | `eq:avc`, `eq:avc-attestation`, `eq:validated-request` |
+| **P2 S4** Admission and evidence | `phase2/step4_admission.go`: `RecordEvidence` (then broadcast `(VR_i, VE_i)` to all members), `SpotCheck` (member; fraction `p`, private randomness drawn after the snapshot is fixed, evidence broadcast on failure) | `eq:validation-evidence` |
+| **P3 S1** Batch formation | `phase3/step1_batch_formation.go`: `CoordinatorForRound` (`C_{(r mod n)+1}`), `ArrivalRate` (window `W_λ`), `BatchSize`, `ForwardOverdue`, `CheckCensorship` (overdue rule, `δ_net`) | `eq:batchtarget`, `eq:batchsize` |
+| **P3 S2** Freshness-gated snapshot | `phase3/step2_snapshot.go`: `ProposeSnapshot(h_r)`, `CheckSnapshot` at height `h_r` (attestation, AVC recomputed with `CP` from the registry, leaf freshness, `e = e_cur`, `ID_AU ∉ RL`, one request per `TID`, oldest first, ordered by `RID`) | `eq:phase3-avc-check`, `eq:avc`, `eq:freshness-gate`, `eq:authsnapshot` |
+| **P3 S3** Exact-membership commitment | `phase3/step3_commitment.go`: `CommitAuthorization` | `eq:batchleaf`, `eq:authroot`, `eq:bid`, `eq:batchcommit` |
+| **P3 S4** t-of-n BAC | `phase3/step4_bac.go`: `Approve` (only after `Δ_S` passes with no valid evidence), `BuildBAC`, `MembershipProof`; on evidence the next coordinator excludes the request and re-proposes | `eq:committee-sign`, `eq:threshold-condition`, `eq:bac`, `eq:batch-membership` |
+| **P3 S5** Handoff | `phase3/step5_handoff.go`: `Output` | `eq:auth-output` |
+| **P4 S1** Execution admission | `phase4/step1_admission.go`: `Admit` (BAC and membership, leaf freshness, epoch, revocation, staged payload) | `eq:batch-membership`, `eq:freshness-gate` |
+| **P4 S2** Target-local coalescing | `phase4/step2_coalescing.go`: `Partition`, `Coalesce` (multi-proof update), `ChangeSet` (tuples ordered by `pos_i`) | `eq:partition`, `eq:newleaf`, `eq:coalesced`, `eq:changeset` |
+| **P4 S3** BAC-bound PQCH adaptation | `phase4/step3_adaptation.go`: `TransitionCommit`, `VerifyTransition` (member; checks i–iii), `PartAdapt` (member), `SignShare`, `Combine`; uses `pqch.VerifyShare` and `ledger.SubmitShare` | `eq:transition-commit`, `eq:partadapt`, `eq:share-sign`, `eq:combine`, `eq:pqch-correct` |
+| **P4 S4** Locked atomic finalization | `phase4/step4_finalization.go`: `Lock`, `Rebase` (recheck, recompute `MR_b'`, `Δ`, `C^T`), `Finalize` (anyone may submit), `Expire`, `ExecutionBinding`, `ReplacePayload` (then delete `(m, ρ)`) | `eq:new-batch-state`, `eq:execution-binding`, `eq:adapt-count` |
+| Evaluation | `internal/metrics`: `FitAmortization` (E2), `AdaptCount` asserted to equal `|Ω_r|` (E3) | `eq:auth-amortization`, `eq:pqch-reduction` |
+
+### 2.1 Ledger: what is on-chain vs. off-chain
+
+**`BatchRegistry` contract.**
+| Function | Behaviour |
+|---|---|
+| `registerPolicy(PID, pv, CP)` | Consortium admin; policy registry used by `eq:policy-check` and the AVC recomputation |
+| `revoke(ID_AU)` | Revocation list `RL` |
+| `registerEpoch(e, members, t, H(V_k)…)` | Committee addresses, ML-DSA key hashes, share-verification data hashes |
+| `anchor(b, CH_b, MR_b, H(r_b⁰), e)` | `v_b = 0`; `r_b⁰` emitted as an event |
+| `lock(b, v_b, C^T)` | Reverts unless `v_b = v_b_cur` and no lock is active for `b` |
+| `submitShare(b, C^T, δ, τ)` | Only from a current-epoch member address, only for the locked `C^T`, one per member. `δ` and `τ` travel as calldata/event; only `H(δ‖τ)` is stored, because a share is several KB |
+| `finalize(b, v_b, MR_b', r_b', C^T, …, attestations)` | Anyone may submit. Requires the lock, the version match and validator attestations (below). Writes `S_b' = (b, MR_b', CH_b, H(r_b'), v_b + 1, e)` and releases the lock |
+| `expire(b)` | After the lock timeout, only with attestations that fewer than `t` *valid* shares were recorded |
+
+**What the EVM cannot check.** ML-DSA verification, SHA3-256 (the EVM only has Keccak-256,
+which differs from FIPS 202), the `C^T` and `Δ` recomputation, PQCH share verification,
+`eq:pqch-correct`, and the staged-payload checks. Each validator's **verification sidecar**
+runs these checks and signs an ECDSA attestation over `(b, v_b, C^T, MR_b', H(r_b'))`.
+The contract accepts `finalize`/`expire` only with attestations from a QBFT quorum of
+sidecars (3 of 4), verified with `ecrecover` (decision D6). This split will be stated in the
+paper.
+
+**Payload store.** Each sidecar holds its node's payload store. On a `Finalized` event it
+replaces `(m_i, ρ_i)` by the staged `(m_i', ρ_i')` and deletes the old values.
+
+### 2.2 Process layout
+
+All processes run as Docker containers, communicating over TCP with CBOR. Message sizes and
+encoding costs are therefore real. The topology file decides which host runs which
+container (§2.3).
+
+| Process | Count | Role |
+|---|---|---|
+| `dealer` | 1, exits after setup | `DistSetup` |
+| `vps` | 1 | Phase 2 |
+| `member` | n | Committee; coordinator and executor are roles that rotate among members |
+| `loadgen` | 1 | Requesters and data owners; open-loop arrivals |
+| `besu` | 4 | QBFT validators |
+| `sidecar` | 4 | One per validator: verification and payload store |
+
+Network latency, if added, is injected with `tc netem` (decision D4), never as a sleep in
+protocol code. Locally (macOS) this works only between containers inside the Docker VM,
+which is why every process runs in Docker; on EC2 (Linux) it works on the host interfaces.
+
+### 2.3 Run environments
+
+| | Local (now) | AWS EC2 (reported results) |
+|---|---|---|
+| Purpose | Development, §7 tests, pilot runs of E1–E3 at reduced scale to check the pipeline and scripts | Calibration and all measurements in the paper |
+| Hosts | One Apple M2, Docker Desktop | Several instances in one region, one availability zone, one **cluster placement group** (decision D3) |
+| Instances | — | Fixed-performance types only (no burstable `t*` types, whose CPU credits drift); **on-demand**, not spot, for measurement runs |
+| CPU isolation | None; CPU time is logged to expose contention | Each committee member, VPS and Besu node pinned to its own vCPUs (`--cpuset-cpus`); the load generator on a separate instance |
+| Clocks | One host clock | `chrony` with the Amazon Time Sync Service; measured offsets logged |
+| Storage | Docker volumes | Besu data on instance storage or provisioned-IOPS EBS, fixed in config |
+| Architecture | `arm64` | `arm64` (Graviton) or `amd64` (decision D8) |
+
+Moving from local to EC2 requires no code change: build the images for the target
+architecture, apply the EC2 topology file, and rerun calibration.
+
+---
+
+## 3. Baselines and ablations (same primitives, same harness)
+
+Baselines are **processing models**. Each follows its scheme's authorization and redaction
+pattern, instantiated with the *same* ML-DSA-65, SHA3-256, Merkle tree, lattice PQCH, Besu
+network, sidecars and workload. The paper will say exactly this, including that the
+baselines were re-instantiated with post-quantum primitives.
+
+| ID | Models | Per-request operations (all real) |
+|---|---|---|
+| **B-Li** | [1] decentralized chameleon hash among full nodes | verify request → each of the n nodes checks the request → once more than the threshold approve, threshold collision (t shares, combine) → per-request Merkle update → one ledger update per request |
+| **B-Liu** | [26] robust threshold redaction (ETCH) | verify request → t-of-n ML-DSA approvals → aggregator verifies every approval and every share (robustness) → threshold adaptation → per-request Merkle update → one ledger update per request |
+| **B-Xue** | [32] attribute-based policy-hiding redaction, **no committee** | verify request → policy (access structure) evaluation by the single modifier → single-holder PQCH adaptation (same lattice CH with t = 1) → per-request Merkle update → one ledger update per request |
+| **A-NoBatch** | AuthPQ-REDAC with m = 1 | full protocol, one BAC per request |
+| **A-NoCoalesce** | AuthPQ-REDAC without coalescing | batch BAC, but one transition (lock, shares, finalize) per request |
+| **AuthPQ-REDAC** | full protocol | as in §2 |
+
+- Before coding the baselines, each model's operation list is checked against the original
+  paper and written into `docs/baselines.md` with page references (decision D5).
+- Each baseline's ledger interaction follows its own paper. Where a paper is silent, it uses
+  the same versioned `update` path as ours, without on-chain shares; this is recorded in
+  `docs/baselines.md`.
+- B-Xue appears in E1 and E3 only. It has no committee, so it is not part of E2b.
+
+---
+
+## 4. Workload generator
+
+All values come from the config; nothing is hard-coded.
+
+| Workload aspect | How it is generated |
+|---|---|
+| Ledger content | `N_batches` batches × `N_tx_per_batch` transactions, with real `m_i` of `payload_bytes` bytes; anchored before measurement starts |
+| Policies | `N_policies` registered policies with permitted operations; each transaction picks one (seeded) |
+| Requesters | `N_requesters` registered ML-DSA identities holding credentials that satisfy the policies |
+| Request arrivals | **Open-loop** Poisson process with rate λ: send times are scheduled in advance, and latency is measured from the scheduled time |
+| Target choice | Zipf over batches with skew `s` (`s = 0` is uniform), uniform leaf inside the batch |
+| Conflicts | Arise naturally when two requests hit the same `TID` (not injected); counted |
+| Invalid attestations | Fraction `f_bad` of requests attested by a misbehaving VPS. Default 0; used in tests (§7) and in the optional E2 spot-check series |
+| Revocations | Fraction `f_rev` of requesters revoked mid-run (default 0; used in tests) |
+
+The same seed produces the same workload for every scheme.
+
+---
+
+## 5. Measurement method
+
+- **Timestamps per request:** scheduled send, VPS accepted, AVC issued, snapshot proposed,
+  BAC formed, admitted for execution, lock accepted, t-th valid share recorded, finalization
+  observed (Besu receipt, through a websocket block subscription rather than polling).
+  End-to-end latency = finalization − scheduled send. Per-phase breakdowns come from the
+  same timestamps.
+- **Clocks across hosts:** end-to-end latency uses only the load generator's clock (it both
+  schedules the send and observes finalization), so it needs no clock synchronization.
+  On EC2, per-phase timestamps come from several hosts; they rely on `chrony`, and the
+  logged clock offset is reported as their error bound.
+- **CPU time per process** (from `getrusage`), as well as wall-clock time, so that CPU
+  contention on one machine can be told apart from protocol cost (decision D3).
+- **Bounded queues:** the admission queue is bounded (§8), and overflowing requests are
+  counted as rejected. Throughput is reported up to and past the **knee**: the highest
+  completed rate whose p95 latency is still stable across the measurement window.
+- **Warm-up** discarded; **measurement window** fixed in config.
+- **Runs:** R independent runs per point (different seeds, recorded); report the mean and a
+  95% confidence interval.
+- **Counters per run:** ML-DSA signs and verifies, SHA3 calls, Merkle node hashes, spot
+  checks, PQCH `PartAdapt` / `VerifyShare` / `Combine` calls, adaptations, ledger
+  transactions by type, gas, bytes sent, BAC size, stale rejections, rebases, lock
+  conflicts, per-`TID` deferrals, re-proposals, expired locks.
+- **Environment log per run:** environment (local or EC2); CPU, cores, RAM, OS, kernel, Go,
+  Besu and Docker versions; locally the Docker VM allocation; on EC2 the instance types,
+  AMI, region, availability zone, placement group and topology file; config hash, git commit,
+  and the test log of §7.
+- **Run order:** schemes and sweep points run in a randomized, interleaved order (seed
+  recorded), and the ledger is reset to a fresh genesis before every run.
+- **Raw data:** one CSV per run in `results/<env>/raw/` (`pilot` locally, `ec2` for reported
+  results); plots are generated only from these files, into `results/<env>/figures/`.
+
+---
+
+## 6. Experiments (the paper's three topics)
+
+The questions and swept variables come from the paper. The initial sweep ranges are the
+paper's; a calibration run (procedure fixed in config) may add points so that every scheme
+is shown across both its unsaturated and saturated region. No expected outcome is used.
+
+All E1–E3 runs record `n`, `t`, `p`, `Δ_S`, the block period and all fixed values, so the
+paper's Experimental Setup can be filled in (it currently contains `XXX` placeholders).
+
+**Paper figures: exactly three**, one per experiment, matching the paper's Figures 2–4. Each
+is one vector PDF of column width (`\columnwidth`) with two panels, (a) and (b), and keeps the
+file name the paper's LaTeX already includes. Ablation and `p` series appear as extra lines
+inside these figures; all other outputs are tables. Only EC2 results go into them; local
+pilot runs produce the same three files under `results/pilot/` for checking.
+
+### E1 — End-to-end scalability
+| | |
+|---|---|
+| Question | How does the complete pipeline (validation, AVC-to-BAC authorization, coalesced state processing, PQCH adaptation, finalization) behave as the redaction workload grows? |
+| Varied | Arrival rate λ; initial range 100–5,000 requests/s, refined around each scheme's knee |
+| Fixed | n, t, adaptive batch sizing (`eq:batchtarget`), skew `s`, `p` — all from config |
+| Schemes | AuthPQ-REDAC, B-Li, B-Liu, B-Xue; ablation series A-NoBatch and A-NoCoalesce |
+| Measured | Completed redactions/s; p50 / p95 / p99 end-to-end latency; per-phase latency breakdown; knee throughput per scheme; rejection, stale, rebase and lock-conflict rates; ledger transactions per redaction; CPU use |
+| Outputs | `fig_e2e.pdf`: (a) throughput vs λ, (b) p95 latency vs λ. Tables (not figures): knee throughput per scheme; per-phase latency breakdown at a fixed λ |
+
+### E2 — Batch-authorization amortization
+Authorization latency is measured, as in the paper, from formation of the eligible snapshot
+to availability of the BAC. Phase 2 AVC generation is excluded.
+
+**E2a — batch size.**
+| | |
+|---|---|
+| Varied | Authorization batch size m ∈ {1, 8, 32, 64, 128, 256} (paper). Adaptive sizing is disabled for this experiment (`B_min = B_max = m`), and this is stated |
+| Fixed | n, t, `p` |
+| Schemes | AuthPQ-REDAC; m = 1 is the A-NoBatch point; per-request authorization cost of B-Li and B-Liu as references |
+| Measured | Per-request authorization latency, split into computation and the `Δ_S` wait; BAC size; bytes exchanged; signature and verification counts. `T_req` and `T_BAC(n, t)` of `eq:auth-amortization` are **fitted** from the measurements and reported with the fit quality |
+| Extra series | Spot-check rate p ∈ {0, p_cfg, 1}, drawn as extra lines in panel (a), to show what spot-checks cost (the paper requires `p` to be stated) |
+
+**E2b — committee size.**
+| | |
+|---|---|
+| Varied | n ∈ {4, 7, 10, 16, 32} with t = ⌊2n/3⌋ + 1 (paper). This equals the paper's t = n − f with f = ⌊(n − 1)/3⌋ |
+| Fixed | m = 64, `p` |
+| Schemes | AuthPQ-REDAC, B-Li, B-Liu (the distributed baselines). B-Xue is excluded because [32] has no committee |
+| Measured | Per-batch authorization latency (wall-clock and CPU time); BAC size (t ML-DSA-65 signatures); bytes exchanged |
+| Hardware | EC2, each member pinned to its own vCPUs, so the curve is not distorted by CPU contention (§2.3). Locally only as a pilot up to the n the machine can hold |
+| Output | `fig_authorization.pdf`: (a) per-request latency vs m, (b) per-batch latency vs n |
+
+### E3 — BAC-bound coalesced redaction
+| | |
+|---|---|
+| Question | How much does target locality reduce PQCH adaptations and blockchain processing per redaction? |
+| Varied | Zipf skew s ∈ {0, 0.4, 0.8, 1.2} of target transaction batches (paper) |
+| Fixed | Executable batch m = 64 (paper); `N_batches` and `N_tx_per_batch` from §8, plus one sensitivity point at a different `N_batches` |
+| Schemes | AuthPQ-REDAC; **A-NoCoalesce**, which isolates coalescing with everything else equal; B-Li, B-Liu, B-Xue |
+| Measured | (a) Distributed PQCH adaptations per 1,000 finalized redactions, and the distribution of `|Ω_r| / m_exec`; (b) per-redaction processing cost **by component**: Merkle node hashes and time, PQCH `PartAdapt` / `VerifyShare` / `Combine` time, ledger transactions, gas, on-chain share bytes; per-`TID` deferrals |
+| Assertion | In every round, the number of adaptations equals `|Ω_r|` (`eq:pqch-reduction`); the run aborts otherwise |
+| Output | `fig_coalescing.pdf`: (a) adaptations per 1,000 redactions vs s, (b) per-redaction cost vs s, by component |
+
+### Supporting table (Experimental Setup, not a separate experiment)
+Micro-benchmarks of the primitives: ML-DSA-65 sign and verify; SHA3-256; Merkle single and
+multi-proof update; PQCH `Hash`, `PartAdapt`, `VerifyShare`, `Combine`; one-time `DistSetup`
+and `Reshare`; share and BAC sizes. This lets readers check E1–E3 timings against counters.
+
+---
+
+## 7. Correctness and security tests (before any measurement)
+
+Experiments run only if all tests pass; the test log is saved with the results.
+
+1. **Known-answer tests:** ML-DSA-65 against NIST ACVP vectors; SHA3-256 and SHAKE256
+   against FIPS 202 vectors.
+2. **PQCH:**
+   - collision correctness (`eq:pqch-correct`)
+   - `Hash` rejects `‖r‖ > β`
+   - **10,000 successive adaptations of one batch stay within `β`**
+   - fewer than t shares → `Combine` fails
+   - shares from different epochs cannot be combined
+   - `Reshare` keeps `pk_CH`, and old shares stop working
+   - a tampered share fails `VerifyShare`
+3. **Merkle:** single proof; a multi-proof update equals full recomputation.
+4. **Protocol attacks, one test per claim.** Each must be *rejected*:
+
+   | Group | Attacks |
+   |---|---|
+   | **Claim 1** — batch-authorization soundness | request inserted, removed or replaced after the BAC; fewer than t approvals; forged VPS attestation; invalid attestation caught by a spot-check, then the next coordinator excludes it and re-proposes; approval before `Δ_S` has passed |
+   | **Claim 2** — authorization-to-execution binding | BAC reused for another set or root; tampered change set `Δ`; substituted `pos` / `D` / `D'`; request outside `R^A` |
+   | **Claim 3** — threshold redaction | fewer than t shares; unsigned or forged share; share from a previous epoch |
+   | **Freshness, replay and deletion** | replayed request (same nonce); request outside `W_R`; stale request (target leaf changed) at Phase 3 and at Phase 4; two conflicting requests on one `TID`; revoked requester at Phase 3 and at Phase 4; censoring coordinator (overdue rule); missing or mismatched staged payload; concurrent transitions (lock, rebase); lock expiry only with fewer than t valid shares; old payload deleted from every honest node after finalization |
+5. **Spot-check statistics:** with `f_bad > 0` and the f compromised members never
+   spot-checking (worst case), the measured blocking rate is compared with the bound
+   `1 − (1 − p)^{n_h}`.
+
+---
+
+## 8. Parameter register
+
+Every config value, with where its value comes from. "M1" means fixed in milestone M1 and
+recorded with its justification.
+
+| Parameter | Meaning | Source / how set |
+|---|---|---|
+| ML-DSA set | Signature parameters | FIPS 204, ML-DSA-65 |
+| `n, m̄, q, k`, `R` distribution, `β` | PQCH lattice parameters | Lattice-estimator, ≥ category 3 (M1) |
+| `n`, `t` (committee) | Committee size and threshold | E2b sweep; fixed value for E1 and E3 justified in M1; t = n − f with n ≥ 3f + 1 (paper) |
+| `p` | Spot-check rate | Decision; stated in the paper; E2 series {0, p_cfg, 1} |
+| `δ_net` | Message-delay bound among members | Measured p99.9 container-to-container delay plus any netem delay (D4) |
+| `Δ_S` | Spot-check window | Derived: measured p99.9 spot-check time at the configured `p` and m, plus `δ_net` |
+| `W_R`, `δ_clk` | Request freshness window, clock-skew bound | `δ_clk` from measured container clock offsets; `W_R` derived to cover measured end-to-end Phase 2 time (M1) |
+| `B_min`, `B_max`, `T_max`, `W_λ` | Adaptive batch sizing | `B_max` = largest m in E2a; `B_min`, `T_max`, `W_λ` set by the calibration procedure in config, reported |
+| Admission queue bound | Overload behaviour | Derived from `B_max` and the number of rounds within `W_R` |
+| Block period | QBFT block time | Besu minimum supported by the installed version, or swept; reported |
+| Lock timeout | Phase 4 Step 4 | Derived: measured p99.9 share-collection time plus block period |
+| `N_batches`, `N_tx_per_batch` | Ledger shape | `N_tx_per_batch` derived from the block gas limit and the on-chain record size per transaction; `N_batches` from the measurement window; one sensitivity point |
+| `payload_bytes` | Content size | Cited application value, or swept |
+| `N_policies`, `N_requesters` | Workload diversity | Stated; does not affect the cryptographic cost per request |
+| λ range, m set, n set, s set | Sweeps | Paper (§6), refined by calibration |
+| R, warm-up, measurement window | Statistics | Until the 95% CI half-width is below a stated fraction of the mean |
+| Topology file | Which container runs on which host | Local: one host. EC2: decision D3 |
+| EC2 instance types, count, architecture | Hardware for reported results | Decisions D3 and D8; must hold the PQCH shares of all members placed on the instance (size from M1) |
+| EC2 region / availability zone | Placement | One region and zone, cluster placement group; recorded |
+
+---
+
+## 9. Milestones
+
+Build a thin end-to-end slice before the full system, so the risky parts fail early.
+
+| # | Milestone | Output | Status |
+|---|---|---|---|
+| M1 | Parameters | Lattice-estimator script and PQCH parameters; `config/` skeleton with the §8 register filled in where possible | ✅ Done 2026-12-11 (PQCH parameters); §8 register still partly open |
+| M2 | Crypto core | `sig`, `hash`, `merkle`, `shamir`, `pqch` (Hash with norm check, DistSetup, PartAdapt, VerifyShare, Combine, Reshare) + §7.1–7.3 tests | ✅ Done 2026-12-11 |
+| M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
+| M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ⏳ Next — D6 and D7 confirmed |
+| M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | Not started |
+| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | Not started |
+| M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
+| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
+| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
+| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
+| M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
+
+### 9.1 Progress log
+
+**M1 — Parameters (2026-12-11).** `params/run_estimator.sh` runs a pinned lattice-estimator
+(commit 67e4e7d) in Docker. Result: N = 2048, q = 12289, k = 14, η = 1, β∞ = 2750; full
+estimates RLWE 2^438 and SIS 2^259 against the ML-DSA-65 target of 2^202 (§1.1). Two script
+faults were found and fixed before the result was accepted: an uncosted (trivially easy) SIS
+instance was read as secure, and a crashing basis-shape model hid the SIS cost. Both are now
+refused by the script and by `pqch.New`, with a regression test.
+
+**M2 — Crypto core (2026-12-11).** SHA3-256/SHAKE256 and ML-DSA-65 pass the NIST ACVP vectors;
+Merkle, Shamir and PQCH tests pass, including 10,000 successive adaptations of one batch
+(largest coefficient 457, bound 2750). Local timings (median of 5): PQCH Hash 0.51 ms,
+PartAdapt 0.60 ms, VerifyShare 0.54 ms, Combine 1.6 ms; ML-DSA-65 sign 0.30 ms, verify 0.04 ms
+(`results/pilot/raw/m2_microbench_local_2026-12-11.txt`).
+
+**M3 — Protocol on the in-memory ledger (2026-12-11).** All four phases
+(`internal/protocol/phase1…4`), the in-memory ledger, the sidecar verifier, the roles and an
+in-process cluster. 22 end-to-end and attack tests pass (§7.4), plus the spot-check statistics
+test (§7.5: 66.2 % blocked vs. bound 65.7 %); the race detector is clean. Local pilot
+(`cmd/pilot`, `config/experiments/pilot_m3.json`, `results/pilot/raw/m3_2026-12-11/`; not for
+the paper): authorization ≈ 1.1 ms per batch + 0.09 ms per request at p = 0 (R² = 0.996),
+0.29 ms per request at p = 1; PQCH adaptations per 1,000 redactions at s = 0 / 0.4 / 0.8 / 1.2
+were 724 / 704 / 582 / 427 (100 batches) and 967 / 963 / 824 / 576 (1,000 batches). Fixed during
+M3: members' approvals had been signed sequentially (inflating BAC time 2–3×), and two pilot
+counters missed submissions and drops.
+
+Findings to carry into M7:
+1. In one process all members share 8 cores and one ledger lock, so review times include
+   contention.
+2. The in-process Merkle counter includes ledger-side hashing, so E3(b) must count ledger and
+   protocol hashing separately.
+3. Δ_S is a configured wait, larger than the computation it guards at every pilot m, so E2
+   must report it separately.
+4. At high skew the one-request-per-TID rule sends conflicting requests back for revalidation
+   (up to 5.6 % at s = 1.2), so E3 must report the drop rate next to adaptations.
+
+---
+
+## 10. Decisions needed
+
+The proposed default is what the plan above assumes. Nothing is fixed until you confirm.
+
+Status (2026-12-11): **D1** — (a) in use; you chose its ring version in M2.
+**D6 confirmed** — (i) validator sidecars with 3-of-4 attestations. **D7 confirmed** — (i)
+shares on the PBN as the paper specifies (≈ 20 KB per share: 16 KB partial + 3.3 KB ML-DSA-65
+signature). **D2 assumed** (a) and implemented that way in M3, not yet confirmed. **D3, D4, D5,
+D8 open** (needed at M6 and M9).
+
+| # | Decision | Options | Proposed default |
+|---|---|---|---|
+| **D1** | PQCH key-exposure freeness | (a) linear threshold construction (§1.1), stating in the paper that it does not provide property (iii) or the privacy half of (iv) and that its cost is a lower bound; (b) research and implement a key-exposure-free threshold lattice CH (e.g. building on [10]) — much more work; (c) weaken property (iii) in the paper | **(a)** |
+| **D2** | PQZK for private-attribute policies | (a) all workloads use directly evaluated policies, PQZK excluded and stated; (b) integrate a real PQ proof system (e.g. a hash-based STARK through a Rust library) as a separate micro-benchmark | **(a)**; (b) only if time allows |
+| **D3** | EC2 layout (local is fixed: one M2 for development and pilots) | (a) one large instance running everything, with CPU pinning; (b) separate instances per role group — Besu validators + sidecars, committee members, VPS, load generator — in one cluster placement group | **(b)**, sized so every pinned container has its own vCPUs at the largest n of E2b |
+| **D4** | Network latency | (a) one region and zone only; (b) also one WAN setting through `tc netem`, with round-trip values from a cited measurement; (c) also one WAN setting with real instances in several EC2 regions | **(a)** for the main results + **(b)** or **(c)** at one point for E1 and E2b |
+| **D5** | Baseline fidelity | Confirm the operation lists in §3 after they are checked against [1], [26], [32] | Check in M6 |
+| **D6** | Enforcing the checks the EVM cannot run | (i) a verification sidecar at each validator, with the contract requiring quorum attestations (`ecrecover`); (ii) state it as a trust assumption | **(i)** — real enforcement, and its gas is measured |
+| **D7** | Where adaptation shares travel | (i) on the PBN, as the paper specifies (calldata/events, hashes stored); (ii) off-chain, with on-chain recording only near lock expiry — a protocol and security-argument change | **(i)** — keep the paper's protocol; report ledger transactions per redaction |
+| **D8** | EC2 CPU architecture | (a) `arm64` Graviton (e.g. compute-optimized `c7g`), the same architecture as the local M2; (b) `amd64` (e.g. `c7i`), the more common choice in related work | **(a)** — local pilots then predict EC2 behaviour more closely; either way the choice is stated |
+
+---
+
+## 11. Paper text changes implied by this plan
+
+To make after the measurements, recorded here so none is lost:
+
+1. **Experimental Setup:** replace every `XXX` (hardware, committee size, threshold) and
+   state `p`, `Δ_S`, the block period and the ledger shape. "Docker on XXX" becomes the EC2
+   deployment: instance types, count, architecture, region, placement group, and how
+   containers are pinned to vCPUs.
+2. **Experimental Setup:** under D1(a), state that the SIS-based PQCH used is a linear
+   threshold instantiation that does **not** provide property (iii) or the privacy half of
+   (iv), and that its cost is a lower bound. Revision-log line 114 ("the PQCH used is
+   key-exposure-free") must not be applied.
+3. **Experimental Setup:** state that the baselines were re-instantiated with the same
+   post-quantum primitives, ledger and workload.
+4. **Experimental Setup:** describe the on-chain / off-chain split (sidecar verification,
+   shares carried as calldata/events).
+5. **Phase 4 Step 3 (optional one sentence):** `PartAdapt` may use any valid opening of
+   `CH_b`; the instantiation uses the anchored one to bound `‖r‖`.
+6. **E2b:** remove the comparison with Scheme [32] (no committee); compare with [1] and [26].
+7. **E1–E3 text, figures, abstract and conclusion:** rewrite from the measured results only.

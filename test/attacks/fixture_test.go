@@ -1,0 +1,129 @@
+package attacks
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"authpq-redac/internal/clock"
+	"authpq-redac/internal/cluster"
+	"authpq-redac/internal/config"
+	"authpq-redac/internal/crypto/sig"
+	"authpq-redac/internal/payload"
+	"authpq-redac/internal/protocol/phase1"
+	"authpq-redac/internal/protocol/phase2"
+	"authpq-redac/internal/protocol/wire"
+)
+
+const paramsFile = "../../params/pqch_params.json"
+
+// testCfg is a protocol configuration for functional tests only. These values are not used
+// for any measurement; they only need to satisfy the paper's constraints (n = 3f + 1,
+// t = n − f) and make every time rule observable with a manual clock.
+func testCfg(n, t int, p float64) config.Protocol {
+	c := config.Protocol{
+		N: n, T: t, SpotCheckRate: p,
+		DeltaS: config.Duration(time.Second), DeltaNet: config.Duration(100 * time.Millisecond),
+		WR: config.Duration(time.Minute), DeltaClk: config.Duration(time.Second),
+		BMin: 1, BMax: 64, TMax: config.Duration(10 * time.Second), WLambda: config.Duration(10 * time.Second),
+		LockTimeout: config.Duration(30 * time.Second),
+		Sources:     map[string]string{},
+	}
+	for _, k := range []string{"n", "t", "p", "delta_s", "delta_net", "w_r", "delta_clk",
+		"b_min", "b_max", "t_max", "w_lambda", "lock_timeout"} {
+		c.Sources[k] = "functional test value"
+	}
+	return c
+}
+
+type requester struct {
+	id   string
+	sk   sig.PrivateKey
+	cred wire.Credential
+}
+
+type fixture struct {
+	t     testing.TB
+	c     *cluster.Cluster
+	clk   *clock.Manual
+	pol   wire.Policy
+	rq    []requester
+	tids  [][]string // tids[b][pos]
+	rnd   *rand.ChaCha8
+	stale []string
+}
+
+// newFixture builds a cluster with nBatches batches of nTx transactions each, one policy that
+// permits "redact" to requesters with role=auditor, and two such requesters.
+func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
+	t.Helper()
+	s, err := phase1.GlobalSetup(paramsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rnd := rand.NewChaCha8([32]byte{byte(nBatches), byte(nTx), byte(cfg.N)})
+	clk := clock.NewManual(time.Unix(1_700_000_000, 0))
+	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{t: t, c: c, clk: clk, rnd: rnd,
+		pol: wire.Policy{PID: "GDPR-erasure", Version: 1, Ops: []string{"redact"},
+			Require: []wire.Attr{{Key: "role", Value: "auditor"}}}}
+	if err := c.AddPolicy(f.pol); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		id := fmt.Sprintf("AU-%d", i)
+		sk, cred, err := c.AddRequester(id, []wire.Attr{{Key: "role", Value: "auditor"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.rq = append(f.rq, requester{id, sk, cred})
+	}
+	for b := range nBatches {
+		var txs []phase1.Committed
+		var tids []string
+		for i := range nTx {
+			tid := fmt.Sprintf("tx-%d-%d", b, i)
+			tx, err := phase1.CommitTransaction(tid, "DO-1", "record", f.pol, clk.Now().UnixNano(),
+				[]byte("original content of "+tid), rnd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			txs = append(txs, tx)
+			tids = append(tids, tid)
+		}
+		if _, err := c.AddBatch(txs); err != nil {
+			t.Fatal(err)
+		}
+		f.tids = append(f.tids, tids)
+	}
+	return f
+}
+
+// request builds a signed request by requester r on tid, with new content msg.
+func (f *fixture) request(r int, tid, msg string) (wire.SignedRequest, payload.Content) {
+	f.t.Helper()
+	content, err := phase2.NewContent([]byte(msg), f.rnd)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	sr, err := phase2.BuildRequest(f.rq[r].id, f.rq[r].sk, tid, "redact", content, f.c.L.Epoch().E, f.clk.Now(), f.rnd)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return sr, content
+}
+
+// submit builds and validates a request, failing the test on a validation error.
+func (f *fixture) submit(r int, tid, msg string) (wire.Validated, payload.Content) {
+	f.t.Helper()
+	sr, content := f.request(r, tid, msg)
+	v, _, err := f.c.Submit(sr, content, f.rq[r].cred)
+	if err != nil {
+		f.t.Fatalf("submit %s: %v", tid, err)
+	}
+	return v, content
+}

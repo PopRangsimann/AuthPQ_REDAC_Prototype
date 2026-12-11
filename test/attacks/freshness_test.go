@@ -1,0 +1,290 @@
+package attacks
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"authpq-redac/internal/cluster"
+	"authpq-redac/internal/ledger"
+	"authpq-redac/internal/payload"
+	"authpq-redac/internal/protocol/phase2"
+	"authpq-redac/internal/protocol/phase3"
+	"authpq-redac/internal/protocol/phase4"
+	"authpq-redac/internal/protocol/wire"
+)
+
+// Freshness, replay and deletion.
+
+func TestReplayAndWindow(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	sr, c := f.request(0, f.tids[0][0], "x")
+	if _, _, err := f.c.Submit(sr, c, f.rq[0].cred); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.c.Submit(sr, c, f.rq[0].cred); !errors.Is(err, phase2.ErrReplay) {
+		t.Fatalf("replayed request: %v", err)
+	}
+	old, c2 := f.request(0, f.tids[0][1], "x")
+	f.clk.Advance(f.c.O.Cfg.WR.D() + time.Nanosecond)
+	if _, _, err := f.c.Submit(old, c2, f.rq[0].cred); !errors.Is(err, phase2.ErrWindow) {
+		t.Fatalf("request older than W_R: %v", err)
+	}
+	future, c3 := f.request(0, f.tids[0][2], "x")
+	f.clk.Advance(-f.c.O.Cfg.DeltaClk.D() - time.Nanosecond) // the request now lies beyond ts_cur + δ_clk
+	if _, _, err := f.c.Submit(future, c3, f.rq[0].cred); !errors.Is(err, phase2.ErrWindow) {
+		t.Fatalf("request from the future: %v", err)
+	}
+	wrong, c4 := f.request(0, f.tids[0][3], "x")
+	if _, _, err := f.c.Submit(wrong, c4, f.rq[1].cred); !errors.Is(err, phase2.ErrCredential) {
+		t.Fatalf("another requester's credential: %v", err)
+	}
+}
+
+func TestPolicyDeniesRequester(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	sr, c := f.request(0, f.tids[0][0], "x")
+	guest, _ := f.c.Issuer.Issue(sr.R.AU, []wire.Attr{{Key: "role", Value: "guest"}})
+	if _, _, err := f.c.Submit(sr, c, guest); !errors.Is(err, phase2.ErrNotPermit) {
+		t.Fatalf("requester without the required attribute: %v", err)
+	}
+	c.M = []byte("not what D' commits to")
+	sr2, _ := f.request(0, f.tids[0][1], "x")
+	if _, _, err := f.c.Submit(sr2, c, f.rq[0].cred); !errors.Is(err, phase2.ErrPayload) {
+		t.Fatalf("payload that does not open D': %v", err)
+	}
+}
+
+func TestConflictingRequestsAndStaleAtPhase3(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	first, _ := f.submit(0, f.tids[0][0], "first")
+	f.clk.Advance(time.Millisecond)
+	second, _ := f.submit(1, f.tids[0][0], "second, same TID")
+	res, err := f.c.Round()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Executed) != 1 || res.Executed[0] != first.VR.RID {
+		t.Fatalf("one request per TID, earliest first: executed %v", res.Executed)
+	}
+	// The second request was validated against the old content: the freshness gate stops it.
+	if err := phase3.CheckCandidate(f.c.L, f.c.VPS.PK, second, f.c.L.Height()); !errors.Is(err, phase3.ErrStale) {
+		t.Fatalf("stale request at Phase 3: %v", err)
+	}
+	if _, err := f.c.Authorize(); !errors.Is(err, cluster.ErrNotReady) {
+		t.Fatalf("stale request proposed: %v", err)
+	}
+}
+
+func TestStaleAtPhase4OtherLeavesStillExecute(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
+	a, _ := f.submit(0, f.tids[0][0], "A on X")
+	b, _ := f.submit(0, f.tids[0][1], "B on Y, same batch")
+	res1 := f.authorize()
+	for _, m := range f.c.Members { // let a later round touch X first
+		m.Forget([]wire.Digest{a.VR.RID, b.VR.RID})
+	}
+	f.submit(1, f.tids[0][0], "C on X")
+	res2 := f.authorize()
+	if err := f.c.Execute(&res2); err != nil || len(res2.Executed) != 1 {
+		t.Fatalf("round 2: %v %v", err, res2.Executed)
+	}
+	for _, m := range f.c.Members {
+		m.Receive(a)
+		m.Receive(b)
+	}
+	if err := f.c.Execute(&res1); err != nil {
+		t.Fatal(err)
+	}
+	if len(res1.Rejected) != 1 || res1.Rejected[0].RID != a.VR.RID || !errors.Is(res1.Rejected[0].Err, phase3.ErrStale) {
+		t.Fatalf("stale request at Phase 4 not rejected: %+v", res1.Rejected)
+	}
+	if len(res1.Executed) != 1 || res1.Executed[0] != b.VR.RID {
+		t.Fatalf("request on another leaf of the updated batch did not execute: %v", res1.Executed)
+	}
+}
+
+func TestRevokedRequester(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	f.submit(0, f.tids[0][0], "x")
+	if err := f.c.L.Revoke(f.rq[0].id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.c.Authorize(); !errors.Is(err, cluster.ErrNotReady) {
+		t.Fatalf("revoked requester at Phase 3: %v", err)
+	}
+
+	g := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	g.submit(1, g.tids[0][0], "x")
+	res := g.authorize()
+	if err := g.c.L.Revoke(g.rq[1].id); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.c.Execute(&res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Executed) != 0 || len(res.Rejected) != 1 || !errors.Is(res.Rejected[0].Err, phase3.ErrRevoked) {
+		t.Fatalf("revoked requester at Phase 4: executed %v rejected %+v", res.Executed, res.Rejected)
+	}
+}
+
+func TestCensoringCoordinator(t *testing.T) {
+	cfg := testCfg(4, 3, 0)
+	now := time.Unix(1_700_000_000, 0)
+	overdueRID, freshRID := wire.Digest{1}, wire.Digest{2}
+	ts := map[wire.Digest]int64{
+		overdueRID: now.Add(-cfg.TMax.D() - time.Second).UnixNano(),
+		freshRID:   now.UnixNano(),
+	}
+	view := phase3.CensorshipView{
+		ProposedAt: now, BlockTS: now, TS: func(r wire.Digest) int64 { return ts[r] },
+		OverdueEligible: []wire.Digest{overdueRID},
+		ForwardedAt:     map[wire.Digest]time.Time{overdueRID: now.Add(-cfg.DeltaNet.D())},
+	}
+	omits := wire.Snapshot{Items: []wire.VR{{RID: freshRID}}}
+	if err := phase3.CheckCensorship(omits, view, cfg); !errors.Is(err, phase3.ErrCensorship) {
+		t.Fatalf("snapshot omitting a forwarded overdue request: %v", err)
+	}
+	includes := wire.Snapshot{Items: []wire.VR{{RID: overdueRID}, {RID: freshRID}}}
+	if err := phase3.CheckCensorship(includes, view, cfg); err != nil {
+		t.Fatalf("fair snapshot refused: %v", err)
+	}
+	view.ForwardedAt[overdueRID] = now // forwarded too late to be required
+	if err := phase3.CheckCensorship(omits, view, cfg); err != nil {
+		t.Fatalf("request forwarded less than δ_net before the proposal must not be required: %v", err)
+	}
+	view.OverdueEligible = []wire.Digest{overdueRID, {3}, {4}}
+	if err := phase3.CheckCensorship(wire.Snapshot{Items: []wire.VR{{RID: overdueRID}}}, view, cfg); !errors.Is(err, phase3.ErrCensorship) {
+		t.Fatal("snapshot smaller than min(B_max, o_r) accepted")
+	}
+}
+
+func TestStagedPayloadMissingOrMismatched(t *testing.T) {
+	for _, mode := range []string{"missing", "mismatched"} {
+		f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+		v, _ := f.submit(0, f.tids[0][0], "x")
+		res := f.authorize()
+		exec := f.c.Members[res.Coordinator-1]
+		exec.Store.Unstage(v.VR.RID)
+		if mode == "mismatched" {
+			_ = exec.Store.Stage(v.VR.RID, payload.Content{M: []byte("other"), Rho: []byte("r")})
+		}
+		if err := f.c.Execute(&res); err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Executed) != 0 || len(res.Rejected) != 1 || !errors.Is(res.Rejected[0].Err, phase4.ErrStaged) {
+			t.Fatalf("%s staged payload: executed %v rejected %+v", mode, res.Executed, res.Rejected)
+		}
+	}
+}
+
+func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
+	_, tr, _ := lockedTransition(t, f, 0)
+	if _, err := f.c.L.Lock(tr.B, tr.V, tr.CT, tr.MRNew, "second executor"); !errors.Is(err, ledger.ErrLocked) {
+		t.Fatalf("second lock on a locked batch: %v", err)
+	}
+	// A round whose batch is locked by someone else defers its requests.
+	for _, m := range f.c.Members {
+		m.Forget([]wire.Digest{tr.Tuples[0].RID})
+	}
+	f.submit(1, f.tids[0][3], "y")
+	res := f.authorize()
+	if err := f.c.Execute(&res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Deferred) != 1 || len(res.Executed) != 0 {
+		t.Fatalf("locked batch: deferred %v executed %v", res.Deferred, res.Executed)
+	}
+
+	// Version moved on: the lock is refused with ErrVersion and the executor rebases.
+	g := newFixture(t, testCfg(4, 3, 0), 1, 8)
+	a, _ := g.submit(0, g.tids[0][0], "A")
+	b, _ := g.submit(0, g.tids[0][1], "B")
+	res1 := g.authorize()
+	exec := g.c.Members[res1.Coordinator-1]
+	x, _, _ := phase4.Admit(g.c.L, g.c.L.Epoch(), res1.Out, exec.Held, exec.Store)
+	stale, _ := phase4.BuildTransition(g.c.L, res1.Out.BAC, 0, x)
+	for _, m := range g.c.Members {
+		m.Forget([]wire.Digest{a.VR.RID, b.VR.RID})
+	}
+	g.submit(1, g.tids[0][5], "C moves the batch version")
+	res2 := g.authorize()
+	if err := g.c.Execute(&res2); err != nil || len(res2.Executed) != 1 {
+		t.Fatal(err)
+	}
+	if _, err := phase4.Lock(g.c.L, stale, "executor"); !errors.Is(err, ledger.ErrVersion) {
+		t.Fatalf("lock on an old version: %v", err)
+	}
+	tr2, keep, rej, err := phase4.Rebase(g.c.L, res1.Out.BAC, 0, x, exec.Store)
+	if err != nil || len(keep) != 2 || len(rej) != 0 || tr2.V != stale.V+1 || tr2.CT == stale.CT {
+		t.Fatalf("rebase: %v keep=%d rej=%d v=%d", err, len(keep), len(rej), tr2.V)
+	}
+	for _, m := range g.c.Members {
+		m.Receive(a)
+		m.Receive(b)
+	}
+	if err := g.c.Execute(&res1); err != nil || len(res1.Executed) != 2 {
+		t.Fatalf("rebased execution: %v executed %v", err, res1.Executed)
+	}
+}
+
+func TestLockExpiry(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
+	out, tr, _ := lockedTransition(t, f, 0)
+	if err := f.c.L.Expire(tr.B); !errors.Is(err, ledger.ErrNotExpired) {
+		t.Fatalf("expiry before the timeout: %v", err)
+	}
+	for _, m := range f.c.Members[:f.c.L.Epoch().T] {
+		sh, _ := m.Contribute(out, tr)
+		if err := f.c.L.SubmitShare(tr.B, tr.CT, sh); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.clk.Advance(f.c.O.Cfg.LockTimeout.D())
+	if err := f.c.L.Expire(tr.B); !errors.Is(err, ledger.ErrQuorumShares) {
+		t.Fatalf("expiry with t verified shares: %v", err)
+	}
+
+	g := newFixture(t, testCfg(4, 3, 0), 1, 8)
+	out, tr, _ = lockedTransition(t, g, 0)
+	for _, m := range g.c.Members[:g.c.L.Epoch().T-1] {
+		sh, _ := m.Contribute(out, tr)
+		_ = g.c.L.SubmitShare(tr.B, tr.CT, sh)
+	}
+	g.clk.Advance(g.c.O.Cfg.LockTimeout.D())
+	if err := g.c.L.Expire(tr.B); err != nil {
+		t.Fatalf("expiry with fewer than t shares: %v", err)
+	}
+	if _, err := phase4.Lock(g.c.L, tr, "retry"); err != nil {
+		t.Fatalf("lock after expiry: %v", err)
+	}
+}
+
+func TestOldPayloadDeletedEverywhere(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	tid := f.tids[0][2]
+	var olds []payload.Content
+	for _, s := range f.c.Stores {
+		c, _ := s.Get(tid)
+		olds = append(olds, c)
+	}
+	v, newC := f.submit(0, tid, "replacement")
+	if _, err := f.c.Round(); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range f.c.Stores {
+		cur, _ := s.Get(tid)
+		if string(cur.M) != string(newC.M) {
+			t.Fatalf("store %d: not replaced", i)
+		}
+		for _, b := range append(olds[i].M, olds[i].Rho...) {
+			if b != 0 {
+				t.Fatalf("store %d: old content or randomness not erased", i)
+			}
+		}
+		if _, ok := s.Staged(v.VR.RID); ok {
+			t.Fatalf("store %d: staged copy kept after finalization", i)
+		}
+	}
+}

@@ -1,0 +1,28 @@
+# Build outputs
+/bin/
+*.test
+*.out
+
+# Experiment data (raw CSV and figures are produced by runs, not edited by hand)
+/results/**/raw/*
+/results/**/figures/*
+!/results/**/.gitkeep
+
+# Paper PDFs stay out of the repository (the Markdown versions are tracked)
+/papers/**/*.pdf
+
+# Terraform state can contain secrets
+/infra/.terraform/
+/infra/*.tfstate
+/infra/*.tfstate.*
+
+# Local secrets and environment files
+.env
+*.pem
+
+# Python
+__pycache__/
+.venv/
+
+# macOS
+.DS_Store

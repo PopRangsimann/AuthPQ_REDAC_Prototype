@@ -1,0 +1,15 @@
+{
+  "note": "Regression fixture: chosen parameters of the first M1 run (params/pqch_params.REJECTED-trivial-sis.json). The estimator script wrongly accepted them: 2*beta_inf >= (q-1)/2, so SIS collisions are trivial. meets_target is copied as the faulty run reported it, so LoadParams accepts the file and New must reject it.",
+  "chosen": {
+    "N": 1024,
+    "eta": 2,
+    "b": 14,
+    "q": 12289,
+    "k": 14,
+    "beta_inf": 3879,
+    "pk_bits": 229376
+  },
+  "full": {
+    "meets_target": true
+  }
+}

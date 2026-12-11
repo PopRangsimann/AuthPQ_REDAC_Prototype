@@ -1,0 +1,58 @@
+{
+  "purpose": "M3 local pilot on the in-memory ledger. Checks the design and the measurement code; NOT reported in the paper (ground rule 7).",
+  "seed": 1,
+  "repeats": 5,
+  "warmup": 1,
+  "payload_bytes": 256,
+  "n_requesters": 2,
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0,
+    "delta_s": "500ms",
+    "delta_net": "50ms",
+    "w_r": "1h",
+    "delta_clk": "1s",
+    "b_min": 1,
+    "b_max": 256,
+    "t_max": "1s",
+    "w_lambda": "10s",
+    "lock_timeout": "30s",
+    "sources": {
+      "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the reported value is fixed in M7",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "overridden per series: E2a uses {0, 1} because p_cfg is not decided yet (plan §8)",
+      "delta_s": "pilot placeholder; derived from measured spot-check time + δ_net in M7 (plan §8). Not waited in the pilot (manual clock); reported separately",
+      "delta_net": "pilot placeholder; measured in M5 (plan §8)",
+      "w_r": "pilot: long enough that no request expires during the pilot; derived in M7 (plan §8)",
+      "delta_clk": "pilot placeholder; one process has no clock skew",
+      "b_min": "overridden per point: E2a disables adaptive sizing with B_min = B_max = m (plan §6)",
+      "b_max": "largest m in E2a (plan §8)",
+      "t_max": "pilot placeholder; set by calibration in M7 (plan §8)",
+      "w_lambda": "pilot placeholder; set by calibration in M7 (plan §8)",
+      "lock_timeout": "pilot placeholder; derived from share-collection time in M7 (plan §8)"
+    }
+  },
+  "e2a": {
+    "m": [1, 8, 32, 64, 128, 256],
+    "p": [0, 1],
+    "sources": {
+      "m": "paper / plan §6 E2a",
+      "p": "0 and 1 bracket every p_cfg (plan §6 extra series)"
+    }
+  },
+  "e3": {
+    "s": [0, 0.4, 0.8, 1.2],
+    "m": 64,
+    "n_batches": [100, 1000],
+    "n_tx_per_batch": 64,
+    "redactions": 1000,
+    "sources": {
+      "s": "paper / plan §6 E3",
+      "m": "paper / plan §6 E3",
+      "n_batches": "pilot: two values one order of magnitude apart (plan §6 asks for a sensitivity point); fixed in M7 from §8",
+      "n_tx_per_batch": "pilot placeholder; derived from the block gas limit in M4 (plan §8)",
+      "redactions": "plan §6 E3 reports adaptations per 1,000 finalized redactions"
+    }
+  }
+}

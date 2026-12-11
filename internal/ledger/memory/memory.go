@@ -1,0 +1,478 @@
+package memory
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"sync"
+	"time"
+
+	"authpq-redac/internal/clock"
+	"authpq-redac/internal/crypto/merkle"
+	"authpq-redac/internal/crypto/sig"
+	"authpq-redac/internal/ledger"
+	"authpq-redac/internal/protocol/wire"
+)
+
+type policyKey struct {
+	pid string
+	pv  uint64
+}
+
+type dAt struct {
+	h uint64
+	d wire.Digest
+}
+
+type versionAt struct {
+	h  uint64
+	st wire.BatchState
+}
+
+type batch struct {
+	anc      wire.Anchored
+	versions []versionAt      // versions[v] is version v
+	ctx      []wire.TxContext // by position
+	is       []wire.Digest    // I_i by position
+	ds       [][]dAt          // history of D_i by position
+	tree     *merkle.Tree     // leaves of the latest version
+}
+
+type lockEntry struct {
+	lk        ledger.Lock
+	accepted  []wire.Share
+	evidence  []wire.Share // shares that failed verification, kept with their τ
+	submitted map[uint64]bool
+}
+
+// Stats counts ledger activity (ledger transactions and on-ledger share bytes).
+type Stats struct {
+	Txs        uint64
+	ShareBytes uint64
+}
+
+// Ledger is an in-memory implementation of ledger.Ledger. Every write is one ledger
+// transaction and advances the height by one.
+type Ledger struct {
+	mu          sync.Mutex
+	clk         clock.Clock
+	verifier    ledger.Verifier
+	lockTimeout time.Duration
+
+	blockTimes []time.Time // blockTimes[h]
+	keys       map[string]sig.PublicKey
+	policies   map[policyKey]wire.Digest
+	revoked    map[string]uint64
+	epochs     []ledger.Epoch
+	batches    map[uint64]*batch
+	txs        map[string]*ledger.TxRecord
+	locks      map[uint64]*lockEntry
+	subs       []func(ledger.Finalized)
+	stats      Stats
+}
+
+// New returns an empty ledger at height 0.
+func New(clk clock.Clock, v ledger.Verifier, lockTimeout time.Duration) *Ledger {
+	return &Ledger{
+		clk: clk, verifier: v, lockTimeout: lockTimeout,
+		blockTimes: []time.Time{clk.Now()},
+		keys:       map[string]sig.PublicKey{},
+		policies:   map[policyKey]wire.Digest{},
+		revoked:    map[string]uint64{},
+		batches:    map[uint64]*batch{},
+		txs:        map[string]*ledger.TxRecord{},
+		locks:      map[uint64]*lockEntry{},
+	}
+}
+
+// Stats returns the activity counters.
+func (l *Ledger) Stats() Stats { l.mu.Lock(); defer l.mu.Unlock(); return l.stats }
+
+func (l *Ledger) write() uint64 {
+	l.blockTimes = append(l.blockTimes, l.clk.Now())
+	l.stats.Txs++
+	return l.heightLocked()
+}
+
+func (l *Ledger) heightLocked() uint64 { return uint64(len(l.blockTimes) - 1) }
+
+// ---- registries
+
+func (l *Ledger) RegisterKey(id string, pk sig.PublicKey) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.keys[id]; ok {
+		return ledger.ErrExists
+	}
+	l.keys[id] = pk
+	l.write()
+	return nil
+}
+
+func (l *Ledger) Key(id string) (sig.PublicKey, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	pk, ok := l.keys[id]
+	return pk, ok
+}
+
+func (l *Ledger) RegisterPolicy(pid string, pv uint64, cp wire.Digest) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	k := policyKey{pid, pv}
+	if _, ok := l.policies[k]; ok {
+		return ledger.ErrExists
+	}
+	l.policies[k] = cp
+	l.write()
+	return nil
+}
+
+func (l *Ledger) PolicyCommit(pid string, pv uint64) (wire.Digest, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cp, ok := l.policies[policyKey{pid, pv}]
+	return cp, ok
+}
+
+func (l *Ledger) RegisterEpoch(ep ledger.Epoch) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.epochs) > 0 && ep.E <= l.epochs[len(l.epochs)-1].E {
+		return ledger.ErrVersion
+	}
+	if len(ep.Members) != ep.N || len(ep.VD) != ep.N || ep.T < 1 || ep.T > ep.N {
+		return fmt.Errorf("ledger: malformed epoch %d", ep.E)
+	}
+	l.epochs = append(l.epochs, ep)
+	l.write()
+	return nil
+}
+
+func (l *Ledger) Epoch() ledger.Epoch {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.epochLocked()
+}
+
+func (l *Ledger) epochLocked() ledger.Epoch {
+	if len(l.epochs) == 0 {
+		return ledger.Epoch{}
+	}
+	return l.epochs[len(l.epochs)-1]
+}
+
+func (l *Ledger) Revoke(id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.revoked[id]; ok {
+		return ledger.ErrExists
+	}
+	l.revoked[id] = l.write()
+	return nil
+}
+
+func (l *Ledger) RevokedAt(id string, h uint64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	at, ok := l.revoked[id]
+	return ok && at <= h
+}
+
+// ---- batches
+
+func (l *Ledger) Anchor(st wire.BatchState, anc wire.Anchored, txs []wire.TxContext, ds []wire.Digest) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.batches[st.B]; ok {
+		return ledger.ErrExists
+	}
+	if st.V != 0 || len(txs) == 0 || len(txs) != len(ds) {
+		return fmt.Errorf("ledger: malformed anchor for batch %d", st.B)
+	}
+	is := make([]wire.Digest, len(txs))
+	leaves := make([]wire.Digest, len(txs))
+	seen := map[string]bool{}
+	for i, c := range txs {
+		if _, ok := l.txs[c.TID]; ok || seen[c.TID] {
+			return fmt.Errorf("ledger: duplicate TID %q", c.TID)
+		}
+		seen[c.TID] = true
+		is[i] = c.I()
+		leaves[i] = wire.Leaf(is[i], ds[i])
+	}
+	tree, err := merkle.New(leaves)
+	if err != nil {
+		return err
+	}
+	if tree.Root() != st.MR {
+		return ledger.ErrState
+	}
+	h := l.write()
+	bt := &batch{anc: anc, ctx: slices.Clone(txs), is: is, tree: tree,
+		versions: []versionAt{{h, st}}, ds: make([][]dAt, len(txs))}
+	for i, c := range txs {
+		bt.ds[i] = []dAt{{h, ds[i]}}
+		l.txs[c.TID] = &ledger.TxRecord{Ctx: c, B: st.B, Pos: uint64(i)}
+	}
+	l.batches[st.B] = bt
+	return nil
+}
+
+func (l *Ledger) Height() uint64 { l.mu.Lock(); defer l.mu.Unlock(); return l.heightLocked() }
+
+func (l *Ledger) BlockTime(h uint64) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if h >= uint64(len(l.blockTimes)) {
+		return time.Time{}
+	}
+	return l.blockTimes[h]
+}
+
+func (l *Ledger) Batch(b uint64) (wire.BatchState, wire.Anchored, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	bt, ok := l.batches[b]
+	if !ok {
+		return wire.BatchState{}, wire.Anchored{}, ledger.ErrUnknown
+	}
+	return bt.versions[len(bt.versions)-1].st, bt.anc, nil
+}
+
+func (l *Ledger) BatchAt(b, h uint64) (wire.BatchState, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	bt, ok := l.batches[b]
+	if !ok || bt.versions[0].h > h {
+		return wire.BatchState{}, ledger.ErrUnknown
+	}
+	i := sort.Search(len(bt.versions), func(i int) bool { return bt.versions[i].h > h }) - 1
+	return bt.versions[i].st, nil
+}
+
+func dAtHeight(hist []dAt, h uint64) (wire.Digest, bool) {
+	i := sort.Search(len(hist), func(i int) bool { return hist[i].h > h }) - 1
+	if i < 0 {
+		return wire.Digest{}, false
+	}
+	return hist[i].d, true
+}
+
+func (l *Ledger) Tx(tid string) (ledger.TxRecord, error) { return l.TxAt(tid, l.Height()) }
+
+func (l *Ledger) TxAt(tid string, h uint64) (ledger.TxRecord, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r, ok := l.txs[tid]
+	if !ok {
+		return ledger.TxRecord{}, ledger.ErrUnknown
+	}
+	d, ok := dAtHeight(l.batches[r.B].ds[r.Pos], h)
+	if !ok {
+		return ledger.TxRecord{}, ledger.ErrUnknown
+	}
+	out := *r
+	out.D = d
+	return out, nil
+}
+
+func (l *Ledger) Prove(b uint64, idx []int, h uint64) (merkle.Proof, []wire.Digest, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	bt, ok := l.batches[b]
+	if !ok || bt.versions[0].h > h {
+		return merkle.Proof{}, nil, ledger.ErrUnknown
+	}
+	tree := bt.tree
+	if bt.versions[len(bt.versions)-1].h > h { // historical query: rebuild that version's tree
+		leaves := make([]wire.Digest, len(bt.ctx))
+		for i := range leaves {
+			d, _ := dAtHeight(bt.ds[i], h)
+			leaves[i] = wire.Leaf(bt.is[i], d)
+		}
+		var err error
+		if tree, err = merkle.New(leaves); err != nil {
+			return merkle.Proof{}, nil, err
+		}
+	}
+	p, err := tree.Prove(idx)
+	if err != nil {
+		return merkle.Proof{}, nil, err
+	}
+	leaves := make([]wire.Digest, len(idx))
+	for j, i := range idx {
+		d, _ := dAtHeight(bt.ds[i], h)
+		leaves[j] = wire.Leaf(bt.is[i], d)
+	}
+	return p, leaves, nil
+}
+
+// ---- Phase 4 Step 4
+
+func (l *Ledger) Lock(b, v uint64, ct, mrNew wire.Digest, holder string) (ledger.Lock, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	bt, ok := l.batches[b]
+	if !ok {
+		return ledger.Lock{}, ledger.ErrUnknown
+	}
+	if cur := bt.versions[len(bt.versions)-1].st.V; v != cur {
+		return ledger.Lock{}, ledger.ErrVersion
+	}
+	if _, ok := l.locks[b]; ok {
+		return ledger.Lock{}, ledger.ErrLocked
+	}
+	lk := ledger.Lock{B: b, V: v, CT: ct, MRNew: mrNew, Holder: holder, ExpiresAt: l.clk.Now().Add(l.lockTimeout)}
+	l.locks[b] = &lockEntry{lk: lk, submitted: map[uint64]bool{}}
+	l.write()
+	return lk, nil
+}
+
+func (l *Ledger) ActiveLock(b uint64) (ledger.Lock, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.locks[b]
+	if !ok {
+		return ledger.Lock{}, false
+	}
+	return e.lk, true
+}
+
+func (l *Ledger) SubmitShare(b uint64, ct wire.Digest, sh wire.Share) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.locks[b]
+	if !ok || e.lk.CT != ct {
+		return ledger.ErrNoLock
+	}
+	ep := l.epochLocked()
+	if sh.K < 1 || sh.K > uint64(ep.N) {
+		return ledger.ErrNotMember
+	}
+	if e.submitted[sh.K] {
+		return ledger.ErrDuplicate
+	}
+	bt := l.batches[b]
+	st := bt.versions[len(bt.versions)-1].st
+	e.submitted[sh.K] = true
+	l.stats.ShareBytes += uint64(len(sh.Partial.Bytes()) + len(sh.Tau))
+	l.write()
+	if err := l.verifier.CheckShare(ep, e.lk, st, bt.anc, sh); err != nil {
+		e.evidence = append(e.evidence, sh)
+		return err
+	}
+	e.accepted = append(e.accepted, sh)
+	return nil
+}
+
+func (l *Ledger) Shares(b uint64, ct wire.Digest) []wire.Share {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.locks[b]
+	if !ok || e.lk.CT != ct {
+		return nil
+	}
+	return slices.Clone(e.accepted)
+}
+
+func (l *Ledger) Finalize(req ledger.FinalizeRequest) error {
+	ev, err := l.finalize(req)
+	if err != nil {
+		return err
+	}
+	for _, f := range l.subscribers() {
+		f(ev)
+	}
+	return nil
+}
+
+func (l *Ledger) subscribers() []func(ledger.Finalized) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.subs)
+}
+
+func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := req.T
+	e, ok := l.locks[t.B]
+	if !ok || e.lk.CT != t.CT || e.lk.V != t.V || e.lk.MRNew != t.MRNew {
+		return ledger.Finalized{}, ledger.ErrNoLock
+	}
+	bt := l.batches[t.B]
+	st := bt.versions[len(bt.versions)-1].st
+	if st.V != t.V || st.MR != t.MR {
+		return ledger.Finalized{}, ledger.ErrVersion
+	}
+	// The node applies the change set to its own state: every tuple must name the current
+	// content of its position, and the result must be MR_b'.
+	idx := make([]int, len(t.Tuples))
+	oldL := make([]wire.Digest, len(t.Tuples))
+	newL := make([]wire.Digest, len(t.Tuples))
+	h := l.heightLocked()
+	for j, c := range t.Tuples {
+		if c.Pos >= uint64(len(bt.ctx)) || (j > 0 && c.Pos <= t.Tuples[j-1].Pos) {
+			return ledger.Finalized{}, ledger.ErrState
+		}
+		if d, _ := dAtHeight(bt.ds[c.Pos], h); d != c.D {
+			return ledger.Finalized{}, ledger.ErrState
+		}
+		idx[j] = int(c.Pos)
+		oldL[j] = wire.Leaf(bt.is[c.Pos], c.D)
+		newL[j] = wire.Leaf(bt.is[c.Pos], c.DNew)
+	}
+	if len(idx) == 0 {
+		return ledger.Finalized{}, ledger.ErrState
+	}
+	p, err := bt.tree.Prove(idx)
+	if err != nil {
+		return ledger.Finalized{}, err
+	}
+	if root, err := merkle.Update(st.MR, p, oldL, newL); err != nil || root != t.MRNew {
+		return ledger.Finalized{}, ledger.ErrState
+	}
+	if err := l.verifier.CheckFinalize(l.epochLocked(), e.lk, st, bt.anc, req); err != nil {
+		return ledger.Finalized{}, err
+	}
+	if err := bt.tree.Set(idx, newL); err != nil {
+		return ledger.Finalized{}, err
+	}
+	hNew := l.write()
+	ns := wire.BatchState{B: st.B, MR: t.MRNew, CH: st.CH, R: req.RNew, V: st.V + 1, E: l.epochLocked().E}
+	bt.versions = append(bt.versions, versionAt{hNew, ns})
+	ev := ledger.Finalized{B: t.B, VNew: ns.V, CT: t.CT, Tuples: slices.Clone(t.Tuples)}
+	for _, c := range t.Tuples {
+		bt.ds[c.Pos] = append(bt.ds[c.Pos], dAt{hNew, c.DNew})
+		ev.TIDs = append(ev.TIDs, bt.ctx[c.Pos].TID)
+	}
+	delete(l.locks, t.B)
+	return ev, nil
+}
+
+func (l *Ledger) Expire(b uint64) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.locks[b]
+	if !ok {
+		return ledger.ErrNoLock
+	}
+	if l.clk.Now().Before(e.lk.ExpiresAt) {
+		return ledger.ErrNotExpired
+	}
+	if len(e.accepted) >= l.epochLocked().T {
+		return ledger.ErrQuorumShares
+	}
+	delete(l.locks, b)
+	l.write()
+	return nil
+}
+
+func (l *Ledger) Subscribe(f func(ledger.Finalized)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.subs = append(l.subs, f)
+}
+
+var _ ledger.Ledger = (*Ledger)(nil)
