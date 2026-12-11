@@ -302,15 +302,18 @@ baselines were re-instantiated with post-quantum primitives.
 
 | ID | Models | Per-request operations (all real) |
 |---|---|---|
-| **B-Li** | [1] decentralized chameleon hash among full nodes | verify request → each of the n nodes checks the request → once more than the threshold approve, threshold collision (t shares, combine) → per-request Merkle update → one ledger update per request |
-| **B-Liu** | [26] robust threshold redaction (ETCH) | verify request → t-of-n ML-DSA approvals → aggregator verifies every approval and every share (robustness) → threshold adaptation → per-request Merkle update → one ledger update per request |
-| **B-Xue** | [32] attribute-based policy-hiding redaction, **no committee** | verify request → policy (access structure) evaluation by the single modifier → single-holder PQCH adaptation (same lattice CH with t = 1) → per-request Merkle update → one ledger update per request |
+| **B-Li** | [1] decentralized chameleon hash on the **block header** (Jia et al.'s structure) | node P verifies the request → all n − 1 other nodes verify it and approve (unsigned) → P + t approvers run the collision all-to-all (t + 1 `PartAdapt`, t + 1 `Combine`, no share checks) → block Merkle root updated → one ledger update per request |
+| **B-Liu** | [26] threshold chameleon hash (ETCH) **per transaction** (Merkle leaf) | t redactors each verify the request → t `PartAdapt` to the aggregator, 1 `Combine`, **no share checks, no signed approvals** → **no Merkle update** → one ledger update per request (sidecars check the opening and the initiator's signature) |
+| **B-Xue** | [32] attribute-based chameleon hash with ephemeral trapdoor **per transaction**, **no committee** | single redactor: policy check (ABE decryption modelled as a credential check, a lower bound) → single-holder adaptation (t = 1) → **no Merkle update** → one ledger update per request |
 | **A-NoBatch** | AuthPQ-REDAC with m = 1 | full protocol, one BAC per request |
 | **A-NoCoalesce** | AuthPQ-REDAC without coalescing | batch BAC, but one transition (lock, shares, finalize) per request |
 | **AuthPQ-REDAC** | full protocol | as in §2 |
 
-- Before coding the baselines, each model's operation list is checked against the original
-  paper and written into `docs/baselines.md` with page references (decision D5).
+- Each model's operation list, checked against the original paper with page references, is in
+  `docs/baselines.md` (decision D5; drafted 2026-12-11, awaiting the authors' review). The
+  table above is its summary; where they differ, `docs/baselines.md` is authoritative. Rule:
+  where a paper is silent, or a step has no post-quantum equivalent, the cheaper option is
+  chosen for the baseline, so a measured advantage of AuthPQ-REDAC is a lower bound.
 - Each baseline's ledger interaction follows its own paper. Where a paper is silent, it uses
   the same versioned `update` path as ours, without on-chain shares; this is recorded in
   `docs/baselines.md`.
@@ -506,7 +509,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
-| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | Not started |
+| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: `docs/baselines.md` drafted, awaiting review (Q1–Q4) |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | Not started (Zipf sampler done in M3) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
@@ -663,4 +666,8 @@ To make after the measurements, recorded here so none is lost:
 5. **Phase 4 Step 3 (optional one sentence):** `PartAdapt` may use any valid opening of
    `CH_b`; the instantiation uses the anchored one to bound `‖r‖`.
 6. **E2b:** remove the comparison with Scheme [32] (no committee); compare with [1] and [26].
+6a. **Related Work (lines 162–163 of the `.md`):** [1] is block-level, not transaction-level
+   (one request per block, one redaction per block; [1] §III-C.3), pending the authors' Q4.
+6b. **Experimental Setup:** list the modelling choices of `docs/baselines.md`, in particular
+   that [32]'s attribute-based decryption is modelled as a credential check (a lower bound).
 7. **E1–E3 text, figures, abstract and conclusion:** rewrite from the measured results only.

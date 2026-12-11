@@ -282,3 +282,17 @@ func TestRejectsTrivialSIS(t *testing.T) {
 		t.Fatalf("New accepted beta_inf at the trivial threshold: %+v", p)
 	}
 }
+
+// TestSingleHolder: with n = t = 1 one holder adapts alone. The B-Xue baseline models Scheme
+// [32]'s single transaction redactor this way (docs/baselines.md).
+func TestSingleHolder(t *testing.T) {
+	st := newSetup(t, 1, 1)
+	m1 := []byte("M': redacted transaction")
+	r1, err := st.adapt(t, []int{0}, m1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h1, err := st.s.Hash(st.pk, m1, r1); err != nil || !equal(h1, st.ch) {
+		t.Fatal("single holder: Hash(M', r') != CH")
+	}
+}
