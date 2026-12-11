@@ -86,6 +86,15 @@ func TestEndToEnd(t *testing.T) {
 	if ch, err := f.c.O.Scheme.Hash(f.c.Ep.PK, m2[:], st2.R); err != nil || !ch.Equal(st0.CH) || st2.V != 2 {
 		t.Fatalf("round 2 opening invalid (v=%d): %v", st2.V, err)
 	}
+	if f.lb != nil { // over TCP: every member call crossed the network
+		stats := f.lb.Stats()
+		for _, m := range []string{"member.receive", "member.review", "member.approve", "member.contribute", "store.stage"} {
+			if stats[m].Calls == 0 || stats[m].BytesSent == 0 {
+				t.Fatalf("%s: no calls over TCP", m)
+			}
+			t.Logf("%-18s calls %3d  sent %8d B  received %8d B", m, stats[m].Calls, stats[m].BytesSent, stats[m].BytesRecv)
+		}
+	}
 	if f.net != nil { // on the Besu network: what each contract method cost (functional run, not a measurement)
 		stats := f.net.Stats()
 		names := make([]string, 0, len(stats))

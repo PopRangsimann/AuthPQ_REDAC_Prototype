@@ -265,7 +265,7 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
 	tid := f.tids[0][2]
 	var olds []payload.Content
-	for _, s := range f.c.Stores {
+	for _, s := range f.localStores() {
 		c, _ := s.Get(tid)
 		olds = append(olds, c)
 	}
@@ -274,7 +274,7 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.sync()
-	for i, s := range f.c.Stores {
+	for i, s := range f.localStores() {
 		cur, _ := s.Get(tid)
 		if string(cur.M) != string(newC.M) {
 			t.Fatalf("store %d: not replaced", i)

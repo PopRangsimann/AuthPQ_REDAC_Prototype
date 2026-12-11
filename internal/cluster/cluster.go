@@ -5,7 +5,6 @@
 package cluster
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -38,6 +37,11 @@ type Options struct {
 
 	// Backend opens the ledger the cluster runs on; nil means the in-memory ledger (Memory).
 	Backend func(Options) (Backend, error)
+
+	// Network, if set, puts the members and stores behind a transport: it returns the peers and
+	// stores the VPS and coordinators use instead of the local ones, and a function that stops
+	// it. Nil means direct calls.
+	Network func(members []*roles.Member, stores []payload.Store) ([]roles.Peer, []payload.Store, func(), error)
 }
 
 // Backend is the ledger a cluster runs on.
@@ -85,10 +89,12 @@ type Cluster struct {
 	Members []*roles.Member
 	Stores  []payload.Store // Stores[k-1] is member k's; the rest are the ledger sidecars'
 
+	Peers   []roles.Peer // Peers[k-1] reaches member k (in this process, or over the network)
+	closers []func()
+
 	mu       sync.Mutex
 	policies map[string]wire.Policy
 	round    uint64
-	arrivals []time.Time
 	nextB    uint64
 	payErrs  []error
 }
@@ -156,7 +162,6 @@ func New(o Options) (*Cluster, error) {
 	if err := c.L.RegisterKey(c.Issuer.ID, ipk); err != nil {
 		return nil, err
 	}
-	c.VPS = roles.NewVPS("vps", vsk, vpk, c.L, o.Cfg, c.Policy, c.Stores, o.Clk)
 	for i := range o.Cfg.N {
 		rnd, err := subStream(o.Rnd)
 		if err != nil {
@@ -167,7 +172,20 @@ func New(o Options) (*Cluster, error) {
 			Pols: c.Policy, Cfg: o.Cfg, Store: c.Stores[i], Rnd: rnd, Clk: o.Clk,
 		})
 	}
-	for _, s := range c.Stores[:o.Cfg.N] { // the backend keeps its sidecars' stores current
+	for _, m := range c.Members {
+		c.Peers = append(c.Peers, roles.LocalPeer{M: m})
+	}
+	if o.Network != nil {
+		peers, stores, stop, err := o.Network(c.Members, c.Stores)
+		if err != nil {
+			c.Close()
+			return nil, err
+		}
+		c.Peers, c.Stores = peers, stores
+		c.closers = append(c.closers, stop)
+	}
+	c.VPS = roles.NewVPS("vps", vsk, vpk, c.L, o.Cfg, c.Policy, c.Stores, o.Clk)
+	for _, s := range localStores(c.Members) { // the backend keeps its sidecars' stores current
 		h := phase4.ReplacePayload(s)
 		c.L.Subscribe(func(f ledger.Finalized) {
 			if err := h(f); err != nil {
@@ -252,14 +270,13 @@ func (c *Cluster) Submit(sr wire.SignedRequest, content payload.Content, cred wi
 	return v, d, nil
 }
 
-// Broadcast delivers (VR_i, VE_i) to every member and records the arrival.
+// Broadcast delivers (VR_i, VE_i) to every member.
 func (c *Cluster) Broadcast(v wire.Validated) {
-	for _, m := range c.Members {
-		m.Receive(v)
+	var wg sync.WaitGroup
+	for _, p := range c.Peers {
+		wg.Go(func() { _ = p.Receive(v) })
 	}
-	c.mu.Lock()
-	c.arrivals = append(c.arrivals, c.O.Clk.Now())
-	c.mu.Unlock()
+	wg.Wait()
 }
 
 // PayloadErrors returns errors from payload replacement after finalization.
@@ -273,39 +290,24 @@ func (c *Cluster) PayloadErrors() []error {
 	return out
 }
 
-// Close releases the backend.
+// Close stops the network and releases the backend.
 func (c *Cluster) Close() {
+	for _, f := range c.closers {
+		f()
+	}
+	c.closers = nil
 	if c.B.Close != nil {
 		c.B.Close()
 	}
 }
 
-// Timings of one round's phases (wall clock, in this process).
-type Timings struct {
-	Propose time.Duration // coordinator: candidate checks and selection
-	Review  time.Duration // slowest member: snapshot checks and spot checks
-	BAC     time.Duration // approvals and BAC formation
-	Execute time.Duration // Phase 4 for all batches
+func localStores(ms []*roles.Member) []payload.Store {
+	out := make([]payload.Store, len(ms))
+	for i, m := range ms {
+		out[i] = m.Store
+	}
+	return out
 }
-
-// RoundResult reports one round.
-type RoundResult struct {
-	Round       uint64
-	Coordinator uint64
-	Out         wire.AuthOutput
-	Evidence    []roles.Evidence
-	Executed    []wire.Digest // finalized RIDs
-	Bindings    map[wire.Digest]wire.Digest
-	Rejected    []phase4.Rejection
-	Deferred    []wire.Digest // batch locked by someone else: retried in a later round
-	Dropped     []wire.Digest // ineligible at the proposal (stale, revoked, …): sent back for revalidation
-	Batches     int           // |Ω_r|
-	Adaptations int           // PQCH Combine calls this round (eq:adapt-count)
-	T           Timings
-}
-
-// ErrNotReady means the coordinator keeps waiting (eq:batchsize with q < B_min).
-var ErrNotReady = errors.New("cluster: batch not ready")
 
 func (c *Cluster) nextRound() uint64 {
 	c.mu.Lock()
@@ -315,216 +317,20 @@ func (c *Cluster) nextRound() uint64 {
 	return r
 }
 
-func (c *Cluster) rate(now time.Time) float64 {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return phase3.ArrivalRate(c.arrivals, now, c.O.Cfg.WLambda.D())
+// Coordinator returns member k's round logic, reaching the members through c.Peers.
+func (c *Cluster) Coordinator(k uint64) *Coordinator {
+	return &Coordinator{Self: c.Members[k-1], Peers: c.Peers, Stores: c.Stores, Scheme: c.O.Scheme,
+		Cfg: c.O.Cfg, Wait: c.O.Wait}
 }
 
-// Authorize runs Phase 3 for one round: proposal by the round's coordinator, review and spot
-// checks by every member in parallel, the window Δ_S, approvals and the BAC.
+// Authorize runs Phase 3 for the next round, coordinated by C_{(r mod n)+1}.
 func (c *Cluster) Authorize() (RoundResult, error) {
 	r := c.nextRound()
-	k := phase3.CoordinatorForRound(r, c.O.Cfg.N)
-	res := RoundResult{Round: r, Coordinator: k, Bindings: map[wire.Digest]wire.Digest{}}
-	coord := c.Members[k-1]
-
-	start := time.Now()
-	h := c.L.Height()
-	now := c.O.Clk.Now()
-	e := c.L.Epoch().E
-	pending := coord.Pending()
-	_, eligible, bad := phase3.ProposeSnapshot(c.L, c.VPS.PK, e, r, h, pending, len(pending))
-	if len(bad) > 0 { // stale, revoked or otherwise ineligible: back to the requester for revalidation
-		res.Dropped = bad
-		for _, m := range c.Members {
-			m.Forget(bad)
-		}
-		for _, st := range c.Stores {
-			for _, rid := range bad {
-				st.Unstage(rid)
-			}
-		}
-	}
-	overdue := 0
-	var oldest time.Duration
-	blockTS := c.L.BlockTime(h)
-	for _, v := range eligible {
-		if phase3.Overdue(v.VE.SR.R.TS, blockTS, c.O.Cfg) {
-			overdue++
-		}
-		oldest = max(oldest, now.Sub(time.Unix(0, v.VE.SR.R.TS)))
-	}
-	m, ready := phase3.BatchSize(len(eligible), overdue, c.rate(now), oldest, c.O.Cfg)
-	if !ready {
-		return res, ErrNotReady
-	}
-	sel := phase3.Select(eligible, m)
-	snap := wire.Snapshot{E: e, Round: r, H: h, Items: make([]wire.VR, len(sel))}
-	for i, v := range sel {
-		snap.Items[i] = v.VR
-	}
-	res.T.Propose = time.Since(start)
-
-	coms := make([]phase3.Commitment, len(c.Members))
-	errs := make([]error, len(c.Members))
-	evs := make([]*roles.Evidence, len(c.Members))
-	durs := make([]time.Duration, len(c.Members))
-	var wg sync.WaitGroup
-	for i, mb := range c.Members {
-		wg.Go(func() {
-			t0 := time.Now()
-			coms[i], evs[i], errs[i] = mb.Review(snap, nil)
-			durs[i] = time.Since(t0)
-		})
-	}
-	wg.Wait()
-	for i := range c.Members {
-		res.T.Review = max(res.T.Review, durs[i])
-		if evs[i] != nil {
-			res.Evidence = append(res.Evidence, *evs[i])
-		}
-	}
-	if len(res.Evidence) > 0 { // evidence is broadcast: nobody approves, the request is dropped
-		for _, ev := range res.Evidence {
-			for _, mb := range c.Members {
-				mb.Exclude(ev.V.VR.RID)
-			}
-		}
-		return res, roles.ErrEvidence
-	}
-
-	c.O.Wait(c.O.Cfg.DeltaS.D())
-
-	start = time.Now()
-	// Members sign in parallel, as they would on their own machines.
-	as := make([]wire.Approval, len(c.Members))
-	aerr := make([]error, len(c.Members))
-	for i, mb := range c.Members {
-		if errs[i] != nil {
-			aerr[i] = errs[i]
-			continue
-		}
-		wg.Go(func() { as[i], aerr[i] = mb.Approve(coms[i]) })
-	}
-	wg.Wait()
-	var approvals []wire.Approval
-	var com phase3.Commitment
-	for i := range c.Members {
-		if aerr[i] == nil {
-			approvals = append(approvals, as[i])
-			com = coms[i]
-		}
-	}
-	bac, err := phase3.BuildBAC(c.L.Epoch(), com, approvals)
-	if err != nil {
-		return res, err
-	}
-	res.Out, err = phase3.Output(snap, bac, com)
-	res.T.BAC = time.Since(start)
-	return res, err
+	return c.Coordinator(phase3.CoordinatorForRound(r, c.O.Cfg.N)).Authorize(r)
 }
 
-// Execute runs Phase 4 for an authorization output, with member k as executor.
-func (c *Cluster) Execute(res *RoundResult) error {
-	start := time.Now()
-	defer func() { res.T.Execute = time.Since(start) }()
-	exec := c.Members[res.Coordinator-1]
-	ep := c.L.Epoch()
-	x, rej, err := phase4.Admit(c.L, ep, res.Out, exec.Held, exec.Store)
-	if err != nil {
-		return err
-	}
-	res.Rejected = append(res.Rejected, rej...)
-	bs, parts := phase4.Partition(x)
-	res.Batches = len(bs)
-	// Batches are independent (one lock each), so the executor handles them in parallel; on
-	// a blockchain this is what keeps a round from taking |Ω_r| sequential block intervals.
-	outs := make([]RoundResult, len(bs))
-	errs := make([]error, len(bs))
-	var wg sync.WaitGroup
-	for i, b := range bs {
-		outs[i].Out, outs[i].Bindings = res.Out, map[wire.Digest]wire.Digest{}
-		wg.Go(func() { errs[i] = c.executeBatch(&outs[i], exec, ep, b, parts[b]) })
-	}
-	wg.Wait()
-	for i, b := range bs { // merged in batch order, so results do not depend on scheduling
-		if errs[i] != nil {
-			return fmt.Errorf("batch %d: %w", b, errs[i])
-		}
-		o := outs[i]
-		res.Executed = append(res.Executed, o.Executed...)
-		res.Rejected = append(res.Rejected, o.Rejected...)
-		res.Deferred = append(res.Deferred, o.Deferred...)
-		res.Adaptations += o.Adaptations
-		for k, v := range o.Bindings {
-			res.Bindings[k] = v
-		}
-	}
-	var drop []wire.Digest
-	for _, rj := range res.Rejected {
-		drop = append(drop, rj.RID)
-		for _, s := range c.Stores {
-			s.Unstage(rj.RID)
-		}
-	}
-	for _, m := range c.Members {
-		m.Forget(drop)
-		m.Forget(res.Executed)
-	}
-	return nil
-}
-
-func (c *Cluster) executeBatch(res *RoundResult, exec *roles.Member, ep ledger.Epoch, b uint64, items []wire.Validated) error {
-	t, err := phase4.BuildTransition(c.L, res.Out.BAC, b, items)
-	if err != nil {
-		return err
-	}
-	if _, err := phase4.Lock(exec.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
-		if !errors.Is(err, ledger.ErrVersion) {
-			for _, v := range items { // lock held by another transition: retry in a later round
-				res.Deferred = append(res.Deferred, v.VR.RID)
-			}
-			return nil
-		}
-		var rej []phase4.Rejection
-		t, items, rej, err = phase4.Rebase(c.L, res.Out.BAC, b, items, exec.Store)
-		res.Rejected = append(res.Rejected, rej...)
-		if err != nil || len(items) == 0 {
-			return err
-		}
-		if _, err := phase4.Lock(exec.L, t, fmt.Sprintf("member-%d", exec.K)); err != nil {
-			return err
-		}
-	}
-	// Each member verifies, computes and submits its share from its own account, in parallel.
-	var wg sync.WaitGroup
-	for _, mb := range c.Members {
-		wg.Go(func() {
-			if sh, err := mb.Contribute(res.Out, t); err == nil {
-				_ = mb.L.SubmitShare(b, t.CT, sh) // a rejected share is kept as evidence
-			}
-		})
-	}
-	wg.Wait()
-	_, anc, err := c.L.Batch(b)
-	if err != nil {
-		return err
-	}
-	rNew, err := phase4.Combine(c.O.Scheme, ep, anc, t, c.L.Shares(b, t.CT))
-	if err != nil {
-		return err
-	}
-	res.Adaptations++
-	if err := phase4.Finalize(exec.L, t, res.Out.BAC, rNew); err != nil {
-		return err
-	}
-	for _, v := range items {
-		res.Executed = append(res.Executed, v.VR.RID)
-		res.Bindings[v.VR.RID] = phase4.ExecutionBinding(v.VR, t)
-	}
-	return nil
-}
+// Execute runs Phase 4 for an authorization output, with the round's coordinator as executor.
+func (c *Cluster) Execute(res *RoundResult) error { return c.Coordinator(res.Coordinator).Execute(res) }
 
 // Round runs Authorize then Execute.
 func (c *Cluster) Round() (RoundResult, error) {

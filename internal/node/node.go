@@ -1,0 +1,405 @@
+package node
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"authpq-redac/internal/clock"
+	"authpq-redac/internal/cluster"
+	"authpq-redac/internal/config"
+	"authpq-redac/internal/crypto/pqch"
+	"authpq-redac/internal/crypto/sig"
+	"authpq-redac/internal/deploy"
+	"authpq-redac/internal/ledger"
+	"authpq-redac/internal/ledger/besu"
+	"authpq-redac/internal/payload"
+	"authpq-redac/internal/protocol/phase3"
+	"authpq-redac/internal/protocol/phase4"
+	"authpq-redac/internal/protocol/wire"
+	"authpq-redac/internal/roles"
+	"authpq-redac/internal/rpc"
+	"authpq-redac/internal/sidecar"
+	"authpq-redac/internal/transport"
+
+	"github.com/ethereum/go-ethereum/crypto"
+)
+
+// Env is what every node loads at start.
+type Env struct {
+	Cfg    config.Protocol
+	Scheme *pqch.Scheme
+	Topo   deploy.Topology
+	D      deploy.Deployment
+	Ep     ledger.Epoch
+}
+
+// LoadEnv reads the configuration, the PQCH parameters, the topology and the deployment.
+func LoadEnv(cfgPath, paramsPath, topoPath, deployPath string) (Env, error) {
+	var e Env
+	var err error
+	if e.Cfg, err = config.LoadProtocol(cfgPath); err != nil {
+		return e, err
+	}
+	if e.Scheme, err = pqchScheme(paramsPath); err != nil {
+		return e, err
+	}
+	if e.Topo, err = deploy.LoadTopology(topoPath); err != nil {
+		return e, err
+	}
+	if deployPath == "" {
+		return e, nil
+	}
+	if e.D, err = deploy.LoadDeployment(deployPath); err != nil {
+		return e, err
+	}
+	e.Ep, err = e.D.EpochRecord(e.Scheme)
+	return e, err
+}
+
+func pqchScheme(path string) (*pqch.Scheme, error) {
+	p, err := pqch.LoadParams(path)
+	if err != nil {
+		return nil, err
+	}
+	return pqch.New(p)
+}
+
+// openReplica connects to a Besu node and follows the deployment's contract until ctx ends.
+func (e Env) openReplica(ctx context.Context, rpcURL string) (*besu.Replica, error) {
+	c, chainID, err := besu.Dial(ctx, rpcURL)
+	if err != nil {
+		return nil, err
+	}
+	if chainID.Uint64() != e.D.ChainID {
+		c.Close()
+		return nil, fmt.Errorf("node: %s is chain %v, the deployment is on chain %d", rpcURL, chainID, e.D.ChainID)
+	}
+	reg, err := besu.At(c, chainID, e.D.Contract, e.D.DeployBlock)
+	if err != nil {
+		return nil, err
+	}
+	rep, err := besu.NewReplica(ctx, reg, e.Scheme, e.D.Directory(e.Ep))
+	if err != nil {
+		return nil, err
+	}
+	go func() { _ = rep.Run(ctx) }() // a failure is kept in rep.Err and fails later reads
+	go func() { <-ctx.Done(); c.Close() }()
+	sctx, cancel := context.WithTimeout(ctx, e.Topo.WriteTimeout.D())
+	defer cancel()
+	return rep, rep.Sync(sctx)
+}
+
+// openLedger is openReplica plus a client sending from acct, with the sidecars as attestors.
+func (e Env) openLedger(ctx context.Context, rpcURL string, acct *ecdsa.PrivateKey) (*besu.Ledger, error) {
+	rep, err := e.openReplica(ctx, rpcURL)
+	if err != nil {
+		return nil, err
+	}
+	var attestors []besu.Attestor
+	for _, sc := range e.Topo.Sidecars {
+		attestors = append(attestors, rpc.RemoteAttestor{C: transport.NewClient(sc.Listen, e.Topo.MaxFrame)})
+	}
+	return besu.NewLedger(ctx, rep, acct, attestors, e.Topo.WriteTimeout.D())
+}
+
+func (e Env) client(addr string) *transport.Client { return transport.NewClient(addr, e.Topo.MaxFrame) }
+
+// remoteStores reaches every node's payload store: members' then sidecars'. own, if not nil,
+// replaces member k's (this process's) entry.
+func (e Env) remoteStores(k int, own payload.Store) []payload.Store {
+	var out []payload.Store
+	for i, m := range e.Topo.Members {
+		if i+1 == k && own != nil {
+			out = append(out, own)
+			continue
+		}
+		out = append(out, &rpc.RemoteStore{C: e.client(m.Listen), Timeout: e.Topo.CallTimeout.D()})
+	}
+	for _, sc := range e.Topo.Sidecars {
+		out = append(out, &rpc.RemoteStore{C: e.client(sc.Listen), Timeout: e.Topo.CallTimeout.D()})
+	}
+	return out
+}
+
+// listen starts a server on addr; it stops when ctx ends.
+func (e Env) listen(ctx context.Context, addr string, register func(*transport.Server)) (*transport.Server, error) {
+	s := transport.NewServer(e.Topo.MaxFrame)
+	register(s)
+	if _, err := s.Listen(addr); err != nil {
+		return nil, err
+	}
+	go func() { <-ctx.Done(); s.Close() }()
+	return s, nil
+}
+
+// ---------------------------------------------------------------- sidecar
+
+// RunSidecar runs validator sidecar i until ctx ends: its own replica (through its validator's
+// node), its own payload store on disk, attestations and staging over the network.
+func RunSidecar(ctx context.Context, e Env, key deploy.Key, dataDir string) error {
+	i := key.Index
+	if key.Role != "sidecar" || i < 1 || i > len(e.Topo.Sidecars) {
+		return errors.New("node: not a sidecar key for this topology")
+	}
+	acct, err := key.AccountKey()
+	if err != nil {
+		return err
+	}
+	ep := e.Topo.Sidecars[i-1]
+	rep, err := e.openReplica(ctx, ep.RPC)
+	if err != nil {
+		return err
+	}
+	store, err := payload.OpenBolt(filepath.Join(dataDir, fmt.Sprintf("sidecar-%d.db", i)))
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	svc := sidecar.NewService(rep, sidecar.Verifier{S: e.Scheme, Staged: store}, acct)
+	if _, err := e.listen(ctx, ep.Listen, func(s *transport.Server) { rpc.ServeSidecar(s, svc) }); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return errors.Join(rep.Err(), store.Err())
+}
+
+// ---------------------------------------------------------------- VPS
+
+// RunVPS runs the VPS until ctx ends: it validates requests, stages their payloads at every
+// node and delivers them to every member.
+func RunVPS(ctx context.Context, e Env, key deploy.Key) error {
+	sk, err := key.SigKey()
+	if err != nil {
+		return err
+	}
+	pk, err := e.vpsKey()
+	if err != nil {
+		return err
+	}
+	reader, err := crypto.GenerateKey() // the VPS only reads the ledger; this account never sends
+	if err != nil {
+		return err
+	}
+	l, err := e.openLedger(ctx, e.Topo.VPS.RPC, reader)
+	if err != nil {
+		return err
+	}
+	var peers []roles.Peer
+	for _, m := range e.Topo.Members {
+		peers = append(peers, rpc.RemotePeer{C: e.client(m.Listen), Timeout: e.Topo.CallTimeout.D()})
+	}
+	vps := roles.NewVPS(e.D.VPSID, sk, pk, l, e.Cfg, e.D.PolicyLookup(), e.remoteStores(0, nil), clock.Real{})
+	if _, err := e.listen(ctx, e.Topo.VPS.Listen, func(s *transport.Server) { rpc.ServeVPS(s, vps, peers) }); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return l.Rep.Err()
+}
+
+// ---------------------------------------------------------------- member
+
+// RoundReport is one line of a member's round log (JSON), written when it coordinated a round.
+type RoundReport struct {
+	Round       uint64        `json:"round"`
+	Coordinator uint64        `json:"coordinator"`
+	M           int           `json:"m"`
+	Executed    int           `json:"executed"`
+	Rejected    int           `json:"rejected"`
+	Deferred    int           `json:"deferred"`
+	Dropped     int           `json:"dropped"`
+	Batches     int           `json:"batches"`
+	Adaptations int           `json:"adaptations"`
+	Propose     time.Duration `json:"propose_ns"`
+	Review      time.Duration `json:"review_ns"`
+	BAC         time.Duration `json:"bac_ns"`
+	Execute     time.Duration `json:"execute_ns"`
+	Err         string        `json:"error,omitempty"`
+}
+
+const mAdvance = "member.advance"
+
+// rounds is a member's view of the current round. Rounds advance when their coordinator
+// announces the next one (prototype rule, plan §9.1 M5: the paper fixes who coordinates round
+// r but not how members agree that it ended; coordinator failure is not handled).
+type rounds struct {
+	mu   sync.Mutex
+	r    uint64
+	wake chan struct{}
+}
+
+func (x *rounds) current() uint64 { x.mu.Lock(); defer x.mu.Unlock(); return x.r }
+
+func (x *rounds) poke() {
+	select {
+	case x.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (x *rounds) advance(r uint64) {
+	x.mu.Lock()
+	if r > x.r {
+		x.r = r
+	}
+	x.mu.Unlock()
+	x.poke()
+}
+
+// RunMember runs committee member k until ctx ends: it serves its member and store methods,
+// keeps its payloads on disk, and coordinates the rounds C_{(r mod n)+1} assigns to it.
+// Each round it coordinated is reported as one JSON line on log.
+func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log io.Writer) error {
+	k := key.Index
+	if key.Role != "member" || k < 1 || k > len(e.Topo.Members) {
+		return errors.New("node: not a member key for this topology")
+	}
+	acct, err := key.AccountKey()
+	if err != nil {
+		return err
+	}
+	sk, err := key.SigKey()
+	if err != nil {
+		return err
+	}
+	share, err := e.Scheme.DecodeShare(key.Share)
+	if err != nil {
+		return err
+	}
+	vpk, err := e.vpsKey()
+	if err != nil {
+		return err
+	}
+	me := e.Topo.Members[k-1]
+	l, err := e.openLedger(ctx, me.RPC, acct)
+	if err != nil {
+		return err
+	}
+	store, err := payload.OpenBolt(filepath.Join(dataDir, fmt.Sprintf("member-%d.db", k)))
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	m := &roles.Member{K: uint64(k), SK: sk, Share: share, S: e.Scheme, L: l, VPSPK: vpk,
+		Pols: e.D.PolicyLookup(), Cfg: e.Cfg, Store: store, Rnd: rand.Reader, Clk: clock.Real{}}
+	replace := phase4.ReplacePayload(store)
+	var payMu sync.Mutex
+	var payErrs []error
+	l.Subscribe(func(f ledger.Finalized) {
+		if err := replace(f); err != nil {
+			payMu.Lock()
+			payErrs = append(payErrs, err)
+			payMu.Unlock()
+		}
+	})
+
+	var peers []roles.Peer
+	var remotes []rpc.RemotePeer
+	for j, ep := range e.Topo.Members {
+		if j+1 == k {
+			peers = append(peers, roles.LocalPeer{M: m})
+			continue
+		}
+		rp := rpc.RemotePeer{C: e.client(ep.Listen), Timeout: e.Topo.CallTimeout.D()}
+		peers = append(peers, rp)
+		remotes = append(remotes, rp)
+	}
+	co := &cluster.Coordinator{Self: m, Peers: peers, Stores: e.remoteStores(k, store), Scheme: e.Scheme,
+		Cfg: e.Cfg, Wait: time.Sleep}
+
+	x := &rounds{wake: make(chan struct{}, 1)}
+	_, err = e.listen(ctx, me.Listen, func(s *transport.Server) {
+		rpc.ServeMember(s, m)
+		rpc.ServeStore(s, store)
+		transport.Handle(s, rpc.MethodReceive, func(_ context.Context, v wire.Validated) (struct{}, error) {
+			m.Receive(v)
+			x.poke() // a coordinator waiting for a full batch re-checks
+			return struct{}{}, nil
+		})
+		transport.Handle(s, mAdvance, func(_ context.Context, r uint64) (struct{}, error) { x.advance(r); return struct{}{}, nil })
+	})
+	if err != nil {
+		return err
+	}
+
+	enc := json.NewEncoder(log)
+	for ctx.Err() == nil {
+		r := x.current()
+		if phase3.CoordinatorForRound(r, e.Cfg.N) != uint64(k) {
+			x.waitFor(ctx, 0)
+			continue
+		}
+		res, err := co.Authorize(r)
+		if errors.Is(err, cluster.ErrNotReady) {
+			x.waitFor(ctx, untilOldestDue(m, e.Cfg))
+			continue
+		}
+		if err == nil {
+			err = co.Execute(&res)
+		}
+		rep := RoundReport{Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
+			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
+			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, BAC: res.T.BAC, Execute: res.T.Execute}
+		if err != nil {
+			rep.Err = err.Error()
+		}
+		_ = enc.Encode(rep)
+		// The round is over (finalized, or failed and re-proposed by the next coordinator).
+		x.advance(r + 1)
+		var wg sync.WaitGroup
+		for _, p := range remotes {
+			wg.Go(func() {
+				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
+				defer cancel()
+				_ = p.C.Call(cctx, mAdvance, r+1, nil)
+			})
+		}
+		wg.Wait()
+	}
+	payMu.Lock()
+	defer payMu.Unlock()
+	return errors.Join(append(payErrs, l.Rep.Err(), store.Err())...)
+}
+
+// untilOldestDue is how long until the oldest held request reaches T_max (when a batch below
+// B_min becomes ready); 0 (wait for an arrival) if none is held. If it is already due but the
+// batch was not ready (its requests were not eligible), the coordinator re-checks after T_max.
+func untilOldestDue(m *roles.Member, cfg config.Protocol) time.Duration {
+	var oldest int64
+	for _, v := range m.Pending() {
+		if ts := v.VE.SR.R.TS; oldest == 0 || ts < oldest {
+			oldest = ts
+		}
+	}
+	if oldest == 0 {
+		return 0
+	}
+	if d := time.Until(time.Unix(0, oldest).Add(cfg.TMax.D())); d > 0 {
+		return d
+	}
+	return cfg.TMax.D()
+}
+
+// waitFor waits for a wake-up, d (if positive), or the end of ctx.
+func (x *rounds) waitFor(ctx context.Context, d time.Duration) {
+	var timer <-chan time.Time
+	if d > 0 {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		timer = t.C
+	}
+	select {
+	case <-ctx.Done():
+	case <-x.wake:
+	case <-timer:
+	}
+}
+
+func (e Env) vpsKey() (sig.PublicKey, error) { return sig.ParsePublicKey(e.D.VPSKey) }

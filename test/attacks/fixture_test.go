@@ -18,13 +18,19 @@ import (
 	"authpq-redac/internal/protocol/phase1"
 	"authpq-redac/internal/protocol/phase2"
 	"authpq-redac/internal/protocol/wire"
+	"authpq-redac/internal/roles"
+	"authpq-redac/internal/rpc"
 )
 
 const paramsFile = "../../params/pqch_params.json"
 
 // The tests run on the in-memory ledger, or on the Besu network when AUTHPQ_BESU_RPC names a
-// node's websocket endpoint (start the network with deploy/besu/up.sh).
+// node's websocket endpoint (start the network with deploy/besu/up.sh). With
+// AUTHPQ_TRANSPORT=tcp every member and store is reached over TCP + CBOR (rpc.Loopback).
 const (
+	transportEnv     = "AUTHPQ_TRANSPORT"
+	transportTCP     = "tcp"
+	tcpMaxFrame      = 16 << 20 // functional test value: larger than any test message
 	besuEnv          = "AUTHPQ_BESU_RPC"
 	besuNetworkFile  = "../../deploy/besu/qbft-config.json"
 	besuWriteTimeout = time.Minute // functional test value: generous bound on one write
@@ -75,7 +81,8 @@ type requester struct {
 type fixture struct {
 	t     testing.TB
 	c     *cluster.Cluster
-	net   *besunet.Net // nil on the in-memory ledger
+	net   *besunet.Net  // nil on the in-memory ledger
+	lb    *rpc.Loopback // nil when members are called directly
 	clk   *clock.Manual
 	pol   wire.Policy
 	rq    []requester
@@ -101,11 +108,25 @@ func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
 		open = net.Open
 		clk = clock.NewManual(time.Now()) // request times near the chain's block times
 	}
-	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1, Backend: open})
+	var lb *rpc.Loopback
+	var network func([]*roles.Member, []payload.Store) ([]roles.Peer, []payload.Store, func(), error)
+	if os.Getenv(transportEnv) == transportTCP {
+		lb = &rpc.Loopback{MaxFrame: tcpMaxFrame, Timeout: besuWriteTimeout}
+		network = lb.Network
+	}
+	c, err := cluster.New(cluster.Options{Cfg: cfg, Scheme: s, Clk: clk, Wait: clk.Advance, Rnd: rnd, Epoch: 1,
+		Backend: open, Network: network})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		if lb != nil {
+			for _, st := range c.Stores {
+				if rs, ok := st.(*rpc.RemoteStore); ok && rs.Err() != nil {
+					t.Errorf("remote store: %v", rs.Err())
+				}
+			}
+		}
 		if net != nil {
 			if err := net.Err(); err != nil {
 				t.Errorf("replica: %v", err)
@@ -113,7 +134,7 @@ func newFixture(t testing.TB, cfg config.Protocol, nBatches, nTx int) *fixture {
 		}
 		c.Close()
 	})
-	f := &fixture{t: t, c: c, net: net, clk: clk, rnd: rnd,
+	f := &fixture{t: t, c: c, net: net, lb: lb, clk: clk, rnd: rnd,
 		pol: wire.Policy{PID: "GDPR-erasure", Version: 1, Ops: []string{"redact"},
 			Require: []wire.Attr{{Key: "role", Value: "auditor"}}}}
 	if err := c.AddPolicy(f.pol); err != nil {
@@ -201,4 +222,14 @@ func (f *fixture) sync() {
 	if err := f.net.Sync(ctx); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// localStores are the store objects themselves (members' and the ledger sidecars'), not the
+// clients the cluster may reach them through: the place to check that old bytes were erased.
+func (f *fixture) localStores() []payload.Store {
+	var out []payload.Store
+	for _, m := range f.c.Members {
+		out = append(out, m.Store)
+	}
+	return append(out, f.c.B.Sidecars...)
 }

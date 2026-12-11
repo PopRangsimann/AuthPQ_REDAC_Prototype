@@ -28,6 +28,17 @@ type Attestor interface {
 	AttestExpire(ctx context.Context, b uint64) ([]byte, error)
 }
 
+// TimestampUnit is the resolution of block timestamps, and so of lock timeouts.
+// Source: the EVM's block.timestamp is in seconds.
+const TimestampUnit = time.Second
+
+// byzantineFactor is the 3 in n ≥ 3f + 1. Source: QBFT tolerates f faulty validators of
+// n ≥ 3f + 1, as the paper's committee does (Section III-A).
+const byzantineFactor = 3
+
+// Quorum is the attestations the contract requires: n − f of n sidecars, f = ⌊(n−1)/3⌋.
+func Quorum(validators int) int { return validators - (validators-1)/byzantineFactor }
+
 // OpStats counts one contract method's successful transactions.
 type OpStats struct {
 	Txs      uint64
@@ -62,9 +73,11 @@ func NewLedger(ctx context.Context, rep *Replica, key *ecdsa.PrivateKey, attesto
 		return nil, err
 	}
 	q := out[0].(*big.Int)
-	if !q.IsInt64() || q.Int64() > int64(len(attestors)) {
-		return nil, fmt.Errorf("besu: quorum %v exceeds the %d attestors given", q, len(attestors))
+	if !q.IsInt64() {
+		return nil, fmt.Errorf("besu: quorum %v out of range", q)
 	}
+	// A client without (enough) attestors can still register, anchor, lock and submit shares;
+	// its finalize and expire calls fail with the attestation count.
 	return &Ledger{R: rep.R, Rep: rep, S: rep.S, Dir: rep.Dir, Account: key, Attestors: attestors,
 		Quorum: int(q.Int64()), Timeout: timeout, stats: map[string]OpStats{}}, nil
 }
@@ -308,5 +321,13 @@ func (l *Ledger) Expire(b uint64) error {
 }
 
 func (l *Ledger) Subscribe(f func(ledger.Finalized)) { l.Rep.Mem.Subscribe(f) }
+
+// Sync brings the replica up to the chain's current head, so reads see other processes'
+// writes (e.g. shares submitted by other members).
+func (l *Ledger) Sync() error {
+	ctx, cancel := context.WithTimeout(context.Background(), l.Timeout)
+	defer cancel()
+	return l.Rep.Sync(ctx)
+}
 
 var _ ledger.Ledger = (*Ledger)(nil)

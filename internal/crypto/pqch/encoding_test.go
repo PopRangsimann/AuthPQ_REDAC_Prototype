@@ -55,8 +55,12 @@ func TestEncodingRoundTrip(t *testing.T) {
 	if got, err := s.DecodeVerifyData(b); err != nil || !reflect.DeepEqual(got, st.vds[1]) {
 		t.Fatalf("verify data round trip: %v", err)
 	}
+	b = s.EncodeShare(st.shares[2])
+	if got, err := s.DecodeShare(b); err != nil || !reflect.DeepEqual(got, st.shares[2]) {
+		t.Fatalf("trapdoor share round trip: %v", err)
+	}
 	t.Logf("sizes (bytes): CH %d, partial %d, r %d, pk %d, vd %d", size(1, wq),
-		len(s.EncodePartial(p)), size(s.P.K+topParts, wr), len(s.EncodePublicKey(st.pk)), len(b))
+		len(s.EncodePartial(p)), size(s.P.K+topParts, wr), len(s.EncodePublicKey(st.pk)), len(s.EncodeVerifyData(st.vds[1])))
 }
 
 func TestEncodingRejectsMalformed(t *testing.T) {

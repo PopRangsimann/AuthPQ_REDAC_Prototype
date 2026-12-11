@@ -70,6 +70,9 @@ func RegisterErrors(errs ...error) {
 	regMu.Lock()
 	defer regMu.Unlock()
 	for _, e := range errs {
+		if old, ok := registry[e.Error()]; ok && old != e {
+			panic("transport: two registered errors share the text " + e.Error())
+		}
 		registry[e.Error()] = e
 	}
 }
@@ -93,6 +96,15 @@ type RemoteError struct {
 
 func (e *RemoteError) Error() string { return fmt.Sprintf("remote %s: %s", e.Method, e.Msg) }
 func (e *RemoteError) Unwrap() error { return e.sentinel }
+
+// ErrorCode is the registered name of the sentinel err wraps ("" if none), for errors carried
+// inside message bodies.
+func ErrorCode(err error) string { return codeOf(err) }
+
+// RebuildError turns a carried (code, message) back into an error that matches its sentinel.
+func RebuildError(method, code, msg string) error {
+	return remoteError(method, envelope{Err: msg, Code: code})
+}
 
 func remoteError(method string, env envelope) error {
 	regMu.RLock()

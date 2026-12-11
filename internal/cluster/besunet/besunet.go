@@ -31,13 +31,6 @@ type Config struct {
 	WriteTimeout time.Duration // bound on one ledger write, including its block
 }
 
-// byzantineFactor is the 3 in n ≥ 3f + 1. Source: QBFT tolerates f faulty validators of
-// n ≥ 3f + 1, as the paper's committee does (Section III-A).
-const byzantineFactor = 3
-
-// Quorum is the attestations the contract requires: n − f of n sidecars, f = ⌊(n−1)/3⌋.
-func Quorum(validators int) int { return validators - (validators-1)/byzantineFactor }
-
 // Net is one deployment. Open is a cluster.Options.Backend; the other fields are set by it.
 type Net struct {
 	Cfg Config
@@ -69,7 +62,7 @@ func keys(n int) ([]*ecdsa.PrivateKey, []common.Address, error) {
 // Open deploys the contract and starts the replicas and sidecars.
 func (n *Net) Open(o cluster.Options) (cluster.Backend, error) {
 	lt := o.Cfg.LockTimeout.D()
-	if lt < time.Second || lt%time.Second != 0 {
+	if lt < besu.TimestampUnit || lt%besu.TimestampUnit != 0 {
 		return cluster.Backend{}, fmt.Errorf("besunet: lock timeout %v must be a whole number of seconds (block timestamps are in seconds)", lt)
 	}
 	if n.Cfg.Validators < 1 || n.Cfg.WriteTimeout <= 0 {
@@ -96,7 +89,7 @@ func (n *Net) Open(o cluster.Options) (cluster.Backend, error) {
 	if err != nil {
 		return fail(err)
 	}
-	reg, _, err := besu.Deploy(ctx, c, chainID, admin, sideAddrs, uint64(Quorum(n.Cfg.Validators)), uint64(lt/time.Second))
+	reg, _, err := besu.Deploy(ctx, c, chainID, admin, sideAddrs, uint64(besu.Quorum(n.Cfg.Validators)), uint64(lt/besu.TimestampUnit))
 	if err != nil {
 		return fail(err)
 	}

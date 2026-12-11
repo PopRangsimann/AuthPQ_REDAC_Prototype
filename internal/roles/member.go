@@ -49,6 +49,7 @@ type Member struct {
 	held     map[wire.Digest]wire.Validated
 	excluded map[wire.Digest]bool
 	reviewed map[wire.Digest]time.Time // C_r^A → time the proposal was reviewed
+	arrivals []time.Time               // when requests were received (for λ̂ as coordinator)
 }
 
 func (m *Member) init() {
@@ -66,9 +67,25 @@ func (m *Member) Receive(v wire.Validated) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	m.arrivals = append(m.arrivals, m.Clk.Now())
 	if !m.excluded[v.VR.RID] {
 		m.held[v.VR.RID] = v
 	}
+}
+
+// Rate is the arrival-rate estimate λ̂ over window w at time now (Phase 3 Step 1), from the
+// requests this member received. Arrivals older than the window are dropped.
+func (m *Member) Rate(now time.Time, w time.Duration) float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keep := m.arrivals[:0]
+	for _, a := range m.arrivals {
+		if !a.Before(now.Add(-w)) {
+			keep = append(keep, a)
+		}
+	}
+	m.arrivals = keep
+	return phase3.ArrivalRate(m.arrivals, now, w)
 }
 
 // Held looks up a held request.
@@ -148,10 +165,13 @@ func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.C
 
 // Approve signs C_r^A once the proposal was reviewed and Δ_S has passed without evidence
 // (Phase 3 Step 4). The caller withholds approval if evidence arrived in the window.
-func (m *Member) Approve(c phase3.Commitment) (wire.Approval, error) {
+func (m *Member) Approve(c phase3.Commitment) (wire.Approval, error) { return m.ApproveCA(c.CA) }
+
+// ApproveCA signs C_r^A of a proposal this member reviewed, once Δ_S has passed.
+func (m *Member) ApproveCA(ca wire.Digest) (wire.Approval, error) {
 	m.mu.Lock()
 	m.init()
-	at, ok := m.reviewed[c.CA]
+	at, ok := m.reviewed[ca]
 	m.mu.Unlock()
 	if !ok {
 		return wire.Approval{}, ErrNotReviewed
@@ -159,7 +179,7 @@ func (m *Member) Approve(c phase3.Commitment) (wire.Approval, error) {
 	if m.does("wait") && m.Clk.Now().Before(at.Add(m.Cfg.DeltaS.D())) {
 		return wire.Approval{}, ErrWindow
 	}
-	return phase3.Approve(m.SK, m.K, c.CA)
+	return phase3.Approve(m.SK, m.K, ca)
 }
 
 // Contribute is Phase 4 Step 3 at a member: verify the transition, then compute and sign the

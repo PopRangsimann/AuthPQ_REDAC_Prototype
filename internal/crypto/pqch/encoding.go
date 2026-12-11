@@ -244,3 +244,21 @@ func (s *Scheme) DecodeVerifyData(b []byte) (VerifyData, error) {
 	}
 	return VerifyData{Epoch: h[0], X: h[1], V: ps}, nil
 }
+
+// EncodeShare encodes member X's trapdoor share (R1, R2), for the dealer's key files.
+func (s *Scheme) EncodeShare(sh Share) []byte {
+	return s.encodePolys(header(sh.Epoch, sh.X), append(append([]Poly(nil), sh.R1...), sh.R2...))
+}
+
+// DecodeShare decodes EncodeShare's output.
+func (s *Scheme) DecodeShare(b []byte) (Share, error) {
+	h, rest, err := readHeader(b, idHeader)
+	if err != nil {
+		return Share{}, err
+	}
+	ps, err := s.decodePolys(rest, topParts*s.P.K)
+	if err != nil {
+		return Share{}, err
+	}
+	return Share{Epoch: h[0], X: h[1], R1: ps[:s.P.K], R2: ps[s.P.K:]}, nil
+}

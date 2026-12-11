@@ -1,0 +1,273 @@
+package cluster
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"authpq-redac/internal/config"
+	"authpq-redac/internal/crypto/pqch"
+	"authpq-redac/internal/ledger"
+	"authpq-redac/internal/payload"
+	"authpq-redac/internal/protocol/phase3"
+	"authpq-redac/internal/protocol/phase4"
+	"authpq-redac/internal/protocol/wire"
+	"authpq-redac/internal/roles"
+)
+
+// Timings of one round's phases (wall clock, at the coordinator).
+type Timings struct {
+	Propose time.Duration // coordinator: candidate checks, selection and its own commitment
+	Review  time.Duration // slowest member: snapshot checks and spot checks (call included)
+	BAC     time.Duration // approvals and BAC formation
+	Execute time.Duration // Phase 4 for all batches
+}
+
+// RoundResult reports one round.
+type RoundResult struct {
+	Round       uint64
+	Coordinator uint64
+	Out         wire.AuthOutput
+	Evidence    []roles.Evidence
+	Executed    []wire.Digest // finalized RIDs
+	Bindings    map[wire.Digest]wire.Digest
+	Rejected    []phase4.Rejection
+	Deferred    []wire.Digest // batch locked by someone else: retried in a later round
+	Dropped     []wire.Digest // ineligible at the proposal (stale, revoked, …): sent back for revalidation
+	Batches     int           // |Ω_r|
+	Adaptations int           // PQCH Combine calls this round (eq:adapt-count)
+	T           Timings
+}
+
+// ErrNotReady means the coordinator keeps waiting (eq:batchsize with q < B_min).
+var ErrNotReady = errors.New("cluster: batch not ready")
+
+// syncer is a ledger client whose reads can lag other writers (a chain replica): before
+// reading what other members wrote, the coordinator brings it up to the chain's head.
+type syncer interface{ Sync() error }
+
+// Coordinator is the round logic run by the round's coordinator C_{(r mod n)+1}, which is
+// also the round's executor. It holds its own member state and reaches every member,
+// itself included, through a Peer: the same code runs in one process or across processes.
+type Coordinator struct {
+	Self   *roles.Member
+	Peers  []roles.Peer    // Peers[k-1] is member k
+	Stores []payload.Store // every node's store, for unstaging requests sent back
+	Scheme *pqch.Scheme
+	Cfg    config.Protocol
+	Wait   func(time.Duration) // lets Δ_S pass
+}
+
+func (co *Coordinator) l() ledger.Ledger { return co.Self.L }
+
+// each runs f for every peer in parallel, as the members would on their own machines.
+func (co *Coordinator) each(f func(i int, p roles.Peer)) {
+	var wg sync.WaitGroup
+	for i, p := range co.Peers {
+		wg.Go(func() { f(i, p) })
+	}
+	wg.Wait()
+}
+
+// sendBack tells every member to forget requests and every node to drop their staged payloads.
+func (co *Coordinator) sendBack(rids []wire.Digest) {
+	if len(rids) == 0 {
+		return
+	}
+	co.each(func(_ int, p roles.Peer) { _ = p.Forget(rids) })
+	for _, st := range co.Stores {
+		for _, rid := range rids {
+			st.Unstage(rid)
+		}
+	}
+}
+
+// Authorize runs Phase 3 for round r: the proposal, review and spot checks by every member in
+// parallel, the window Δ_S, approvals and the BAC.
+func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
+	l, self := co.l(), co.Self
+	res := RoundResult{Round: r, Coordinator: self.K, Bindings: map[wire.Digest]wire.Digest{}}
+
+	start := time.Now()
+	h := l.Height()
+	now := self.Clk.Now()
+	e := l.Epoch().E
+	pending := self.Pending()
+	_, eligible, bad := phase3.ProposeSnapshot(l, self.VPSPK, e, r, h, pending, len(pending))
+	if len(bad) > 0 { // stale, revoked or otherwise ineligible: back to the requester for revalidation
+		res.Dropped = bad
+		co.sendBack(bad)
+	}
+	overdue := 0
+	var oldest time.Duration
+	blockTS := l.BlockTime(h)
+	for _, v := range eligible {
+		if phase3.Overdue(v.VE.SR.R.TS, blockTS, co.Cfg) {
+			overdue++
+		}
+		oldest = max(oldest, now.Sub(time.Unix(0, v.VE.SR.R.TS)))
+	}
+	m, ready := phase3.BatchSize(len(eligible), overdue, self.Rate(now, co.Cfg.WLambda.D()), oldest, co.Cfg)
+	if !ready {
+		return res, ErrNotReady
+	}
+	sel := phase3.Select(eligible, m)
+	snap := wire.Snapshot{E: e, Round: r, H: h, Items: make([]wire.VR, len(sel))}
+	for i, v := range sel {
+		snap.Items[i] = v.VR
+	}
+	com, err := phase3.CommitAuthorization(snap)
+	if err != nil {
+		return res, err
+	}
+	res.T.Propose = time.Since(start)
+
+	cas := make([]wire.Digest, len(co.Peers))
+	errs := make([]error, len(co.Peers))
+	evs := make([]*roles.Evidence, len(co.Peers))
+	durs := make([]time.Duration, len(co.Peers))
+	co.each(func(i int, p roles.Peer) {
+		t0 := time.Now()
+		cas[i], evs[i], errs[i] = p.Review(snap)
+		durs[i] = time.Since(t0)
+	})
+	for i := range co.Peers {
+		res.T.Review = max(res.T.Review, durs[i])
+		if evs[i] != nil {
+			res.Evidence = append(res.Evidence, *evs[i])
+		}
+	}
+	if len(res.Evidence) > 0 { // evidence is broadcast: nobody approves, the request is dropped
+		for _, ev := range res.Evidence {
+			co.each(func(_ int, p roles.Peer) { _ = p.Exclude(ev.V.VR.RID) })
+		}
+		return res, roles.ErrEvidence
+	}
+
+	co.Wait(co.Cfg.DeltaS.D())
+
+	start = time.Now()
+	as := make([]wire.Approval, len(co.Peers))
+	aerr := make([]error, len(co.Peers))
+	co.each(func(i int, p roles.Peer) {
+		switch {
+		case errs[i] != nil:
+			aerr[i] = errs[i]
+		case cas[i] != com.CA: // the member committed to a different set: its signature would not count
+			aerr[i] = phase3.ErrSnapshot
+		default:
+			as[i], aerr[i] = p.Approve(com.CA)
+		}
+	})
+	var approvals []wire.Approval
+	for i := range co.Peers {
+		if aerr[i] == nil {
+			approvals = append(approvals, as[i])
+		}
+	}
+	bac, err := phase3.BuildBAC(l.Epoch(), com, approvals)
+	if err != nil {
+		return res, err
+	}
+	res.Out, err = phase3.Output(snap, bac, com)
+	res.T.BAC = time.Since(start)
+	return res, err
+}
+
+// Execute runs Phase 4 for an authorization output, with this coordinator as executor.
+func (co *Coordinator) Execute(res *RoundResult) error {
+	start := time.Now()
+	defer func() { res.T.Execute = time.Since(start) }()
+	l, exec := co.l(), co.Self
+	ep := l.Epoch()
+	x, rej, err := phase4.Admit(l, ep, res.Out, exec.Held, exec.Store)
+	if err != nil {
+		return err
+	}
+	res.Rejected = append(res.Rejected, rej...)
+	bs, parts := phase4.Partition(x)
+	res.Batches = len(bs)
+	// Batches are independent (one lock each), so the executor handles them in parallel; on
+	// a blockchain this is what keeps a round from taking |Ω_r| sequential block intervals.
+	outs := make([]RoundResult, len(bs))
+	errs := make([]error, len(bs))
+	var wg sync.WaitGroup
+	for i, b := range bs {
+		outs[i].Out, outs[i].Bindings = res.Out, map[wire.Digest]wire.Digest{}
+		wg.Go(func() { errs[i] = co.executeBatch(&outs[i], ep, b, parts[b]) })
+	}
+	wg.Wait()
+	for i, b := range bs { // merged in batch order, so results do not depend on scheduling
+		if errs[i] != nil {
+			return fmt.Errorf("batch %d: %w", b, errs[i])
+		}
+		o := outs[i]
+		res.Executed = append(res.Executed, o.Executed...)
+		res.Rejected = append(res.Rejected, o.Rejected...)
+		res.Deferred = append(res.Deferred, o.Deferred...)
+		res.Adaptations += o.Adaptations
+		for k, v := range o.Bindings {
+			res.Bindings[k] = v
+		}
+	}
+	var drop []wire.Digest
+	for _, rj := range res.Rejected {
+		drop = append(drop, rj.RID)
+	}
+	co.sendBack(drop)
+	if len(res.Executed) > 0 {
+		co.each(func(_ int, p roles.Peer) { _ = p.Forget(res.Executed) })
+	}
+	return nil
+}
+
+func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64, items []wire.Validated) error {
+	l, exec := co.l(), co.Self
+	holder := fmt.Sprintf("member-%d", exec.K)
+	t, err := phase4.BuildTransition(l, res.Out.BAC, b, items)
+	if err != nil {
+		return err
+	}
+	if _, err := phase4.Lock(l, t, holder); err != nil {
+		if !errors.Is(err, ledger.ErrVersion) {
+			for _, v := range items { // lock held by another transition: retry in a later round
+				res.Deferred = append(res.Deferred, v.VR.RID)
+			}
+			return nil
+		}
+		var rej []phase4.Rejection
+		t, items, rej, err = phase4.Rebase(l, res.Out.BAC, b, items, exec.Store)
+		res.Rejected = append(res.Rejected, rej...)
+		if err != nil || len(items) == 0 {
+			return err
+		}
+		if _, err := phase4.Lock(l, t, holder); err != nil {
+			return err
+		}
+	}
+	// Each member verifies, computes and submits its share from its own account, in parallel.
+	co.each(func(_ int, p roles.Peer) { _ = p.Contribute(res.Out, t) })
+	if s, ok := l.(syncer); ok {
+		if err := s.Sync(); err != nil {
+			return err
+		}
+	}
+	_, anc, err := l.Batch(b)
+	if err != nil {
+		return err
+	}
+	rNew, err := phase4.Combine(co.Scheme, ep, anc, t, l.Shares(b, t.CT))
+	if err != nil {
+		return err
+	}
+	res.Adaptations++
+	if err := phase4.Finalize(l, t, res.Out.BAC, rNew); err != nil {
+		return err
+	}
+	for _, v := range items {
+		res.Executed = append(res.Executed, v.VR.RID)
+		res.Bindings[v.VR.RID] = phase4.ExecutionBinding(v.VR, t)
+	}
+	return nil
+}
