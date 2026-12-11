@@ -115,7 +115,17 @@ func waitListening(t *testing.T, p *proc, addr string) {
 	t.Fatalf("%s: %s not listening after %v:\n%s", p.name, addr, startTimeout, p.out.String())
 }
 
-func TestSeparateProcesses(t *testing.T) {
+// deployment is the running programs of one test.
+type deployment struct {
+	e       node.Env
+	keys    string
+	members []*proc
+}
+
+// startDeployment builds the programs, runs the dealer with the given policy file, and starts
+// the sidecars, members and VPS as separate processes; they are stopped when the test ends.
+func startDeployment(t *testing.T, policies string) deployment {
+	t.Helper()
 	if os.Getenv(besuEnv) == "" {
 		t.Skipf("%s not set: start the Besu network (sh deploy/besu/up.sh)", besuEnv)
 	}
@@ -124,7 +134,7 @@ func TestSeparateProcesses(t *testing.T) {
 	run := func(name string) string { return filepath.Join(bin, name) }
 
 	dealer := exec.Command(run("dealer"), "-config", cfgFile, "-params", paramsFile, "-topology", topoFile,
-		"-policies", polFile, "-out", keys)
+		"-policies", policies, "-out", keys)
 	if out, err := dealer.CombinedOutput(); err != nil {
 		t.Fatalf("dealer: %v\n%s", err, out)
 	}
@@ -175,6 +185,12 @@ func TestSeparateProcesses(t *testing.T) {
 	vps = start(t, run("vps"), "vps", args(node.VPSKeyFile)...)
 	waitListening(t, vps, e.Topo.VPS.Listen)
 
+	return deployment{e: e, keys: keys, members: members}
+}
+
+func TestSeparateProcesses(t *testing.T) {
+	d := startDeployment(t, polFile)
+	e, keys, members := d.e, d.keys, d.members
 	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	// Four redactions on two batches. How they split into rounds depends on arrival times
