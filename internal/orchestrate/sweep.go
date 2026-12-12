@@ -277,8 +277,8 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 	}
 	c, err := StartCluster(ClusterSpec{Bin: bin, Config: cfgPath, Params: s.Params, Topology: topoPath,
 		Policies: polPath, Keys: keys, Data: data, Startup: s.startup}, s.stopWait)
-	if err != nil {
-		return sum, err
+	if err != nil { // keep the validators' logs, so a failed setup (e.g. a stalled write) can be diagnosed
+		return sum, errors.Join(err, s.saveChainLogs(ctx, rd))
 	}
 	if err := copyFile(filepath.Join(keys, node.DeploymentFile), filepath.Join(cfgDir, node.DeploymentFile)); err != nil {
 		_ = c.Stop(s.stopWait)
