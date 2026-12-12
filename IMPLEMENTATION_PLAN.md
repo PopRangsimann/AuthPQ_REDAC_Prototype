@@ -686,7 +686,9 @@ Prototype limitations (state them in the paper's setup section where they matter
 Tests: orchestrator unit tests (reproducible and seed-dependent shuffled order, same seed per
 repeat across schemes, committee resizing without address clashes, resume) and `TestSweep`
 (a two-run sweep on Besu, each run on a fresh chain, every raw file present, every window
-request finalized, keys not kept, then a second invocation keeps both runs).
+request finalized, keys not kept, then a second invocation keeps both runs). Passed on 2026-12-12 with the
+host awake, together with the other `test/process` tests; in one of its two runs the chain
+record showed 1 late block (a 5 s interval) in the window, as finding 16 describes.
 
 Findings while testing the orchestrator (2026-12-12):
 15. *The host slept mid-test* (on battery, about 32 min, pmset log). Every process froze; the
