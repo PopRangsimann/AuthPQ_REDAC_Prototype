@@ -755,6 +755,35 @@ Besu's 750 ms block-building budget reached once). Two rounds still failed: shar
 percentiles cover finalized requests only; requests still pending at the drain bound are
 reported separately and the plots must mark such points.
 
+**M8 — Local pilot, part 2: E1–E3 (2026-12-12/13).** Pilot configs `pilot_e1`, `pilot_e2a`,
+`pilot_e2b`, `pilot_e3` (`config/experiments/`); figures and tables by `plots/figures.py`.
+E2 and E3 hold the batch size fixed (`B_min = B_max = m`) and offer 16 req/s, above the
+measured saturation, so every round can take exactly m requests; `T_max` and `W_R` are set so no
+round starts short and no request goes stale (each choice has its source in the file). The E1
+pilot (6 rates × 3 schemes × 2 repeats) completed 33 of 36 runs; findings:
+25. **Setup writes lost after a QBFT round change** (3 of 36 E1 runs; registration or anchoring
+    never mined). After the round change one validator kept missing its proposer turn (5 s gaps
+    every 3 blocks) while the transactions sent to it were not mined. Cause not yet proven
+    (suspected: the validator's pool lost its peers, finding 16). The runner repeats failed runs;
+    it now keeps the validators' logs when setup fails, so the next case can be diagnosed.
+26. **Replicas verified shares and finalizations under their ledger lock**, so every reader
+    (the coordinator's eligibility scan among them) waited for them. Verification now runs on
+    values read under the lock; the result is applied only if lock and version are unchanged.
+27. **E2 measured more than the paper's authorization latency.** The coordinator's work on its
+    queue before the snapshot (the eligibility check of every held request, and sending the
+    ineligible ones back) was timed as "propose". It is now `eligibility_ns`, reported with the
+    queue length; E2 measures from the eligible snapshot to the BAC (plan §6).
+28. **Sending requests back cost ~140 ms each**: one sequential call per (store, request), each a
+    disk-synced write, across 11 stores. Now one call per store, all stores in parallel. Under
+    E2's backlog the proposal step fell from 3.3 s to 1 ms and throughput rose from 3.2 to 5.9 req/s.
+    E2a runs collected before findings 27–28 are kept aside (`pilot-e2a.before-*`), not used.
+
+E1 pilot result (before findings 26–28; 2 repeats, wide intervals): the proposed scheme kept up
+to ≈ 6 req/s and plateaued at ≈ 7 req/s; A-NoCoalesce at ≈ 2–3 req/s; A-NoBatch at ≈ 0.25 req/s,
+one request per ≈ 4 s round (Δ_S + 3 blocks, both placeholders). Those runs are kept aside
+(`pilot-e1.before-lock-fixes`) and E1 is rerun in full with the fixed code after E2–E3, so no
+figure mixes code versions.
+
 ---
 
 ## 10. Decisions needed
