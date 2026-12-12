@@ -59,13 +59,16 @@
       "rate": 4
     },
     {
+      "rate": 6
+    },
+    {
       "rate": 8
     },
     {
-      "rate": 16
+      "rate": 12
     },
     {
-      "rate": 32
+      "rate": 16
     }
   ],
   "sources": {
@@ -77,7 +80,7 @@
     "window": "pilot: about 15 rounds at the estimated round time (≈ 4 s), long enough to show whether the backlog grows",
     "drain": "pilot bound on waiting for requests in flight after the window; requests still pending are counted as pending, not dropped",
     "schemes": "calibration of the proposed scheme only; the ablations and baselines are run at the chosen rates",
-    "points": "doubling ladder 1–32 req/s around the estimated cap B_max / round time ≈ 64/4.5–256/4.5 req/s; the paper's 100–5,000 req/s is beyond one laptop",
+    "points": "doubling ladder 1–16 req/s plus 6 and 12 around the knee seen in pilot-diagnose (4.2/s kept up at 4, 6.7/s at 8 offered, 2026-12-12); 32 dropped (far past saturation); the paper's 100–5,000 req/s is beyond one laptop",
     "n_batches": "pilot: 100 batches (6,400 transactions) keeps the setup to seconds on the laptop; set from the measurement window for EC2 (plan §8)",
     "n_tx_per_batch": "pilot: m = 64 of the paper's E3; derived from the block gas limit for EC2 (plan §8)",
     "payload_bytes": "pilot placeholder; a cited application value is chosen before EC2 (plan §8)",

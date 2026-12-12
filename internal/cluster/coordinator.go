@@ -21,8 +21,11 @@ import (
 type Timings struct {
 	Propose time.Duration // coordinator: candidate checks, selection and its own commitment
 	Review  time.Duration // slowest member: snapshot checks and spot checks (call included)
-	BAC     time.Duration // approvals and BAC formation
-	Execute time.Duration // Phase 4 for all batches
+	// SpotWait is the Δ_S spot-check window the coordinator waits before collecting approvals
+	// (members refuse to approve earlier). Reported apart from computation (plan §6 E2a).
+	SpotWait time.Duration
+	BAC      time.Duration // approvals and BAC formation
+	Execute  time.Duration // Phase 4 for all batches
 	// Phase 4 stages, the slowest batch of the round for each (batches run in parallel).
 	Lock     time.Duration // lock transaction, mined
 	Shares   time.Duration // t shares requested, computed and recorded on the chain
@@ -150,7 +153,9 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 		return res, roles.ErrEvidence
 	}
 
+	waitStart := time.Now()
 	co.Wait(co.Cfg.DeltaS.D())
+	res.T.SpotWait = time.Since(waitStart)
 
 	start = time.Now()
 	as := make([]wire.Approval, len(co.Peers))

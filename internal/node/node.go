@@ -231,6 +231,7 @@ type RoundReport struct {
 	Propose     time.Duration `json:"propose_ns"`
 	Review      time.Duration `json:"review_ns"`
 	BAC         time.Duration `json:"bac_ns"`
+	SpotWait    time.Duration `json:"spot_wait_ns"` // the Δ_S window waited before approvals
 	Execute     time.Duration `json:"execute_ns"`
 	Lock        time.Duration `json:"lock_ns"` // Phase 4 stages: the slowest batch for each
 	Shares      time.Duration `json:"shares_ns"`
@@ -362,7 +363,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		}
 		rep := RoundReport{Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
 			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
-			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, BAC: res.T.BAC, Execute: res.T.Execute,
+			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
 			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
 		if err != nil {
 			rep.Err = err.Error()
