@@ -511,7 +511,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
-| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | Not started (M3 pilot covered E2a and E3(a) only) |
+| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: calibration done 2026-12-12 (saturation ≈ 6–7 req/s on the M2); E1–E3 pilots next |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
 | M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
@@ -710,6 +710,50 @@ Findings while testing the orchestrator (2026-12-12):
     after the parent) and longest interval in `run.json` (`chain`). A late block delays every
     request waiting on the chain, so pilot latencies must be read together with it; whether the
     stalls persist on EC2 (validators on separate hosts) is checked in M9 from the same record.
+
+**M8 — Local pilot, part 1: calibration (2026-12-12).** The first calibration ladder
+(`pilot-calibrate`, proposed scheme, 1–32 req/s) failed in half its runs and capped near
+3 req/s. Each failure was traced from the raw files and the validators' logs (now saved with
+every run) and fixed, with tests:
+17. One failed batch discarded the round's other, finalized batches (members kept proposing
+    them). Successful batches are now reported and forgotten; the failed batch's requests stay
+    held.
+18. A lock left by an executor that failed before t shares was never released, so its batch's
+    requests were deferred forever. The executor now calls `expire` on an expired lock (sidecars
+    attest fewer than t shares) and locks again (`TestAbandonedLockReleased`).
+19. Gas estimation ran inside the per-account nonce lock, serializing one account's
+    transactions; and receipts were polled once a second (`bind.WaitMined`), adding about half a
+    block to every write. Estimation now runs before the lock; receipts are asked for after every
+    block the replica applies.
+20. Anchoring wrote 64 payloads × 11 stores as 704 sequential calls, each with its own disk
+    sync: setup took over 5 minutes per run. Now one bulk write per store, in parallel (13–16 s).
+    Setup only; the measured path is unchanged.
+21. A run cut off by its time bound was recorded as valid ("0 finalized"); now an error.
+22. A replica that cannot subscribe to new blocks (an HTTP endpoint) hung its callers until
+    their timeout; it now fails them at once. The attack suite must use the websocket endpoint
+    (README); with it, it passes in 9 minutes.
+23. Besu estimates gas on the pending block by default; under load that simulation raced with
+    block import ("Block with hash … not available", answered as "Internal error"). Estimation
+    now targets the latest block.
+24. The Δ_S wait was in no timing; round reports now carry it (`spot_wait_ns`) beside the
+    propose, review, BAC, lock, shares and finalize stages.
+
+Calibration after the fixes (n = 7, t = 5, p = 0.1, 100 batches × 64 transactions, skew 0.8,
+one run per rate, 60 s window; pilot numbers, not reported):
+
+| Offered (req/s) | 1.1 | 2.1 | 4.2 | 6.3 | 8.4 | 12.5 | 16.7 |
+|---|---|---|---|---|---|---|---|
+| Throughput (req/s) | 1.2 | 2.1 | 3.8 | 6.2 | 6.2 | 6.1 | 7.2 |
+| p50 latency (s) | 8.0 | 8.6 | 11.9 | 13.2 | 22.4 | 47.6 | 80.2 |
+
+Saturation ≈ 6–7 req/s; past it throughput plateaus and latency grows (no collapse). The limit
+is the ledger: a coalesced update costs t + 2 = 7 transactions, and the lock, share and
+finalize stages each grow with the number of batches per round (blocks of 100+ transactions,
+Besu's 750 ms block-building budget reached once). Two rounds still failed: shares refused by
+3 of 5 members at 4 req/s (reasons now recorded) and finalize transactions not mined within the
+1 min write bound at 16 req/s (overload). Survivorship: at overloaded points the latency
+percentiles cover finalized requests only; requests still pending at the drain bound are
+reported separately and the plots must mark such points.
 
 ---
 
