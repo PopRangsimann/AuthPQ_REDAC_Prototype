@@ -307,7 +307,11 @@ func (s Sweep) saveChainLogs(ctx context.Context, rd string) error {
 	if err != nil {
 		return fmt.Errorf("orchestrate: chain logs: %w", err)
 	}
-	return os.WriteFile(filepath.Join(rd, "logs", "chain.log"), out, filePerm)
+	dir := filepath.Join(rd, "logs") // may not exist yet when the run failed during setup
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "chain.log"), out, filePerm)
 }
 
 // policyFile is the dealer's policy directory format (cmd/dealer).
