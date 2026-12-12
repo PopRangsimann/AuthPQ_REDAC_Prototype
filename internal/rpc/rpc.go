@@ -52,6 +52,7 @@ const (
 	mExclude    = "member.exclude"
 
 	sPut     = "store.put"
+	sPutAll  = "store.put_all"
 	sGet     = "store.get"
 	sStage   = "store.stage"
 	sStaged  = "store.staged"
@@ -168,6 +169,7 @@ type replaceReq struct {
 // ServeStore registers store st's methods on s.
 func ServeStore(s *transport.Server, st payload.Store) {
 	transport.Handle(s, sPut, func(_ context.Context, r putReq) (none, error) { return none{}, st.Put(r.TID, r.C) })
+	transport.Handle(s, sPutAll, func(_ context.Context, r []payload.Item) (none, error) { return none{}, st.PutAll(r) })
 	transport.Handle(s, sGet, func(_ context.Context, tid string) (found, error) {
 		c, ok := st.Get(tid)
 		return found{c, ok}, nil
@@ -216,6 +218,8 @@ func (r *RemoteStore) Err() error { r.mu.Lock(); defer r.mu.Unlock(); return r.e
 func (r *RemoteStore) Put(tid string, c payload.Content) error {
 	return r.call(sPut, putReq{tid, c}, nil)
 }
+
+func (r *RemoteStore) PutAll(items []payload.Item) error { return r.call(sPutAll, items, nil) }
 
 func (r *RemoteStore) Get(tid string) (payload.Content, bool) {
 	var f found

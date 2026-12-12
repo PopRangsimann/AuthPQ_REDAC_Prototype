@@ -21,6 +21,9 @@ var (
 // Store is one node's payload store: current content by TID and staged replacements by RID.
 type Store interface {
 	Put(tid string, c Content) error
+	// PutAll stores many contents at once (one write, one disk sync): the data owner's
+	// anchoring of a whole batch (Phase 1 Step 4), which is setup, not measured.
+	PutAll(items []Item) error
 	Get(tid string) (Content, bool)
 	Stage(rid wire.Digest, c Content) error
 	Staged(rid wire.Digest) (Content, bool)
@@ -44,6 +47,21 @@ func NewMemory() *Memory {
 
 func clone(c Content) Content {
 	return Content{M: append([]byte(nil), c.M...), Rho: append([]byte(nil), c.Rho...)}
+}
+
+// Item is one transaction's content, for PutAll.
+type Item struct {
+	TID string
+	C   Content
+}
+
+func (s *Memory) PutAll(items []Item) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, it := range items {
+		s.cur[it.TID] = clone(it.C)
+	}
+	return nil
 }
 
 func (s *Memory) Put(tid string, c Content) error {

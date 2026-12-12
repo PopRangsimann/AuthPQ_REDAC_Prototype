@@ -5,7 +5,9 @@
 package phase1
 
 import (
+	"errors"
 	"io"
+	"sync"
 
 	"authpq-redac/internal/crypto/merkle"
 	"authpq-redac/internal/crypto/pqch"
@@ -49,12 +51,17 @@ func Anchor(l ledger.Ledger, st wire.BatchState, anc wire.Anchored, txs []Commit
 	if err := l.Anchor(st, anc, ctxs, ds); err != nil {
 		return err
 	}
-	for _, s := range stores {
-		for _, t := range txs {
-			if err := s.Put(t.Ctx.TID, t.Content); err != nil {
-				return err
-			}
-		}
+	// The data owner delivers the batch's contents to every store at once, in parallel (setup:
+	// one write per store instead of one per transaction; plan §9.1 M8).
+	items := make([]payload.Item, len(txs))
+	for i, t := range txs {
+		items[i] = payload.Item{TID: t.Ctx.TID, C: t.Content}
 	}
-	return nil
+	errs := make([]error, len(stores))
+	var wg sync.WaitGroup
+	for i, s := range stores {
+		wg.Go(func() { errs[i] = s.PutAll(items) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

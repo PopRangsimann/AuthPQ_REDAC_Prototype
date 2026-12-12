@@ -118,6 +118,18 @@ func (s *Bolt) get(bucket, key []byte) (Content, bool) {
 
 func (s *Bolt) Put(tid string, c Content) error { return s.put(bucketCur, []byte(tid), c) }
 
+func (s *Bolt) PutAll(items []Item) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucketCur)
+		for _, it := range items {
+			if err := b.Put([]byte(it.TID), encode(it.C)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Bolt) Get(tid string) (Content, bool) { return s.get(bucketCur, []byte(tid)) }
 
 func (s *Bolt) Stage(rid wire.Digest, c Content) error { return s.put(bucketStaged, rid[:], c) }
