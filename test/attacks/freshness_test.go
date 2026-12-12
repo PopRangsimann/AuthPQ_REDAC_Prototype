@@ -317,3 +317,39 @@ func TestAbandonedLockReleased(t *testing.T) {
 		t.Fatalf("batch version %d, want %d", st.V, tr.V+1)
 	}
 }
+
+// TestSendBackKeepsFinalizedPayload: a request whose transition landed on the ledger after
+// its executor stopped waiting stays in the members' queues; the next coordinator finds it
+// stale and sends it back. Its staged payload must not be deleted, since a store whose
+// Replace has not yet run still needs it (plan §9.1 M8, finding 29). A request that is stale
+// because another one changed the transaction is unstaged as before.
+func TestSendBackKeepsFinalizedPayload(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	applied, ca := f.submit(0, f.tids[0][0], "applied")
+	f.clk.Advance(time.Millisecond)
+	loser, cl := f.submit(1, f.tids[0][0], "stale, same TID")
+	if res, err := f.c.Round(); err != nil || len(res.Executed) != 1 || res.Executed[0] != applied.VR.RID {
+		t.Fatalf("round: %v %v", err, res.Executed)
+	}
+	f.sync()
+	// As if the finalize had not been seen: still queued, and one store's Replace still to run.
+	st := f.localStores()[0]
+	if err := st.Stage(applied.VR.RID, ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Stage(loser.VR.RID, cl); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range f.c.Members {
+		m.Receive(applied)
+	}
+	if _, err := f.c.Authorize(); !errors.Is(err, cluster.ErrNotReady) {
+		t.Fatalf("authorize: %v", err)
+	}
+	if _, ok := st.Staged(applied.VR.RID); !ok {
+		t.Error("payload of a finalized request was unstaged when it was sent back")
+	}
+	if _, ok := st.Staged(loser.VR.RID); ok {
+		t.Error("payload of a stale, never-finalized request was kept")
+	}
+}

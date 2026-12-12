@@ -85,18 +85,54 @@ func (co *Coordinator) each(f func(i int, p roles.Peer)) {
 }
 
 // sendBack tells every member to forget requests and every node to drop their staged payloads.
-func (co *Coordinator) sendBack(rids []wire.Digest) {
+func (co *Coordinator) sendBack(rids []wire.Digest, keep map[wire.Digest]bool) {
 	if len(rids) == 0 {
 		return
 	}
 	co.each(func(_ int, p roles.Peer) { _ = p.Forget(rids) })
+	var drop []wire.Digest
+	for _, rid := range rids {
+		if !keep[rid] {
+			drop = append(drop, rid)
+		}
+	}
+	if len(drop) == 0 {
+		return
+	}
 	// One call per store, all stores at once: sequentially, one call per request per store,
 	// this took ~140 ms per sent-back request on the pilot (plan §9.1 M8).
 	var wg sync.WaitGroup
 	for _, st := range co.Stores {
-		wg.Go(func() { st.Unstage(rids...) })
+		wg.Go(func() { st.Unstage(drop...) })
 	}
 	wg.Wait()
+}
+
+// keepStaged returns the sent-back requests whose staged payload must stay: those whose new
+// commitment D' is already the transaction's current one (finalized; the store's Replace may
+// not have run yet), and those whose batch is under an active lock (a finalize whose outcome
+// the executor did not see may still land). Unstaging these would delete the only copy of
+// the redacted content (plan §9.1 M8, finding 29). A payload kept for a request that is never
+// finalized stays staged; the requester resubmits under a new RID.
+func keepStaged(l ledger.Ledger, pending []wire.Validated, bad []wire.Digest) map[wire.Digest]bool {
+	isBad := make(map[wire.Digest]bool, len(bad))
+	for _, rid := range bad {
+		isBad[rid] = true
+	}
+	keep := map[wire.Digest]bool{}
+	for _, v := range pending {
+		if !isBad[v.VR.RID] {
+			continue
+		}
+		if rec, err := l.Tx(v.VE.SR.R.TID); err == nil && rec.D == v.VE.SR.R.DNew {
+			keep[v.VR.RID] = true
+			continue
+		}
+		if _, locked := l.ActiveLock(v.VR.B); locked {
+			keep[v.VR.RID] = true
+		}
+	}
+	return keep
 }
 
 // Authorize runs Phase 3 for round r: the proposal, review and spot checks by every member in
@@ -113,7 +149,7 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	_, eligible, bad := phase3.ProposeSnapshot(l, self.VPSPK, e, r, h, pending, len(pending))
 	if len(bad) > 0 { // stale, revoked or otherwise ineligible: back to the requester for revalidation
 		res.Dropped = bad
-		co.sendBack(bad)
+		co.sendBack(bad, keepStaged(l, pending, bad))
 	}
 	// Up to here the coordinator works on the queue, before any snapshot exists.
 	res.T.Eligibility, res.T.Queued = time.Since(start), len(pending)
@@ -243,7 +279,7 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 	for _, rj := range res.Rejected {
 		drop = append(drop, rj.RID)
 	}
-	co.sendBack(drop)
+	co.sendBack(drop, nil) // rejected at execution: never part of a finalized transition
 	if len(res.Executed) > 0 {
 		co.each(func(_ int, p roles.Peer) { _ = p.Forget(res.Executed) })
 	}
