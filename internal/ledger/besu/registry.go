@@ -195,7 +195,10 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 	if err != nil {
 		return nil, err
 	}
-	gas, err := r.Client.EstimateGas(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input})
+	// Against the latest block explicitly: by default Besu estimates on the pending block, and
+	// under load that simulation races with block import ("Block with hash … not available",
+	// answered as "Internal error"; plan §9.1 M8).
+	gas, err := r.Client.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("estimate gas: %w", r.decodeRevert(err))
 	}

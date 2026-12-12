@@ -331,6 +331,7 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 func (co *Coordinator) collectShares(l ledger.Ledger, out wire.AuthOutput, t wire.Transition, b uint64) error {
 	n, need := len(co.Peers), co.Cfg.T
 	next := 0 // members asked so far, in order from the coordinator
+	var refusals []error
 	for {
 		have := len(l.Shares(b, t.CT))
 		if have >= need {
@@ -338,14 +339,22 @@ func (co *Coordinator) collectShares(l ledger.Ledger, out wire.AuthOutput, t wir
 		}
 		ask := need - have
 		if next+ask > n {
-			return fmt.Errorf("cluster: %d of %d shares accepted after asking every member", have, need)
+			return fmt.Errorf("cluster: %d of %d shares accepted after asking every member: %w", have, need,
+				errors.Join(refusals...))
 		}
 		var wg sync.WaitGroup
+		errs := make([]error, ask)
 		for i := range ask {
-			p := co.Peers[(int(co.Self.K)-1+next+i)%n]
-			wg.Go(func() { _ = p.Contribute(out, t) }) // a failure shows as a missing share
+			k := (int(co.Self.K)-1+next+i)%n + 1
+			p := co.Peers[k-1]
+			wg.Go(func() { // a failure shows as a missing share; its reason is kept for the error
+				if err := p.Contribute(out, t); err != nil {
+					errs[i] = fmt.Errorf("member %d: %w", k, err)
+				}
+			})
 		}
 		wg.Wait()
+		refusals = append(refusals, errs...)
 		next += ask
 		if s, ok := l.(syncer); ok {
 			if err := s.Sync(); err != nil {
