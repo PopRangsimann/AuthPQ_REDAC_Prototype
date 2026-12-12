@@ -19,8 +19,9 @@ import (
 
 // Timings of one round's phases (wall clock, at the coordinator).
 type Timings struct {
-	// Eligibility is the coordinator's check of every held request (CheckCandidate), which
-	// yields the eligible queue the batch-size rule needs; it grows with the queue, not with m.
+	// Eligibility is the coordinator's work on its queue before any snapshot exists: the check
+	// of every held request (CheckCandidate), which yields the eligible queue the batch-size
+	// rule needs, and sending the ineligible ones back. It grows with the queue, not with m.
 	// The paper's authorization latency starts after it, at the eligible snapshot (plan §6 E2).
 	Eligibility time.Duration
 	Queued      int           // requests held when the round started (the scan's input)
@@ -89,11 +90,13 @@ func (co *Coordinator) sendBack(rids []wire.Digest) {
 		return
 	}
 	co.each(func(_ int, p roles.Peer) { _ = p.Forget(rids) })
+	// One call per store, all stores at once: sequentially, one call per request per store,
+	// this took ~140 ms per sent-back request on the pilot (plan §9.1 M8).
+	var wg sync.WaitGroup
 	for _, st := range co.Stores {
-		for _, rid := range rids {
-			st.Unstage(rid)
-		}
+		wg.Go(func() { st.Unstage(rids...) })
 	}
+	wg.Wait()
 }
 
 // Authorize runs Phase 3 for round r: the proposal, review and spot checks by every member in
@@ -108,12 +111,13 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	e := l.Epoch().E
 	pending := self.Pending()
 	_, eligible, bad := phase3.ProposeSnapshot(l, self.VPSPK, e, r, h, pending, len(pending))
-	res.T.Eligibility, res.T.Queued = time.Since(start), len(pending)
-	start = time.Now()
 	if len(bad) > 0 { // stale, revoked or otherwise ineligible: back to the requester for revalidation
 		res.Dropped = bad
 		co.sendBack(bad)
 	}
+	// Up to here the coordinator works on the queue, before any snapshot exists.
+	res.T.Eligibility, res.T.Queued = time.Since(start), len(pending)
+	start = time.Now()
 	overdue := 0
 	var oldest time.Duration
 	blockTS := l.BlockTime(h)

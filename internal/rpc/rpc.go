@@ -179,7 +179,7 @@ func ServeStore(s *transport.Server, st payload.Store) {
 		c, ok := st.Staged(rid)
 		return found{c, ok}, nil
 	})
-	transport.Handle(s, sUnstage, func(_ context.Context, rid wire.Digest) (none, error) { st.Unstage(rid); return none{}, nil })
+	transport.Handle(s, sUnstage, func(_ context.Context, rids []wire.Digest) (none, error) { st.Unstage(rids...); return none{}, nil })
 	transport.Handle(s, sReplace, func(_ context.Context, r replaceReq) (none, error) {
 		return none{}, st.Replace(r.TID, r.RID, r.DNew)
 	})
@@ -239,7 +239,11 @@ func (r *RemoteStore) Staged(rid wire.Digest) (payload.Content, bool) {
 	return f.C, err == nil && f.OK
 }
 
-func (r *RemoteStore) Unstage(rid wire.Digest) { r.keep(r.call(sUnstage, rid, nil)) }
+func (r *RemoteStore) Unstage(rids ...wire.Digest) {
+	if len(rids) > 0 {
+		r.keep(r.call(sUnstage, rids, nil))
+	}
+}
 
 func (r *RemoteStore) Replace(tid string, rid, dNew wire.Digest) error {
 	return r.call(sReplace, replaceReq{tid, rid, dNew}, nil)

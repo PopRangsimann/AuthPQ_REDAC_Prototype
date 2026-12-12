@@ -27,7 +27,9 @@ type Store interface {
 	Get(tid string) (Content, bool)
 	Stage(rid wire.Digest, c Content) error
 	Staged(rid wire.Digest) (Content, bool)
-	Unstage(rid wire.Digest)
+	// Unstage deletes the staged copies of rids (requests sent back for revalidation), in one
+	// write: one call per round, not one per request (plan §9.1 M8).
+	Unstage(rids ...wire.Digest)
 	// Replace installs the content staged under rid as the content of tid, after checking it
 	// opens dNew, and deletes the old content and the staged copy (paper Phase 4 Step 4).
 	Replace(tid string, rid wire.Digest, dNew wire.Digest) error
@@ -92,11 +94,13 @@ func (s *Memory) Staged(rid wire.Digest) (Content, bool) {
 	return c, ok
 }
 
-func (s *Memory) Unstage(rid wire.Digest) {
+func (s *Memory) Unstage(rids ...wire.Digest) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	wipe(s.staged[rid])
-	delete(s.staged, rid)
+	for _, rid := range rids {
+		wipe(s.staged[rid])
+		delete(s.staged, rid)
+	}
 }
 
 func (s *Memory) Replace(tid string, rid wire.Digest, dNew wire.Digest) error {

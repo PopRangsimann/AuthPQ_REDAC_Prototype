@@ -136,8 +136,19 @@ func (s *Bolt) Stage(rid wire.Digest, c Content) error { return s.put(bucketStag
 
 func (s *Bolt) Staged(rid wire.Digest) (Content, bool) { return s.get(bucketStaged, rid[:]) }
 
-func (s *Bolt) Unstage(rid wire.Digest) {
-	s.keep(s.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(bucketStaged).Delete(rid[:]) }))
+func (s *Bolt) Unstage(rids ...wire.Digest) {
+	if len(rids) == 0 {
+		return
+	}
+	s.keep(s.db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucketStaged)
+		for _, rid := range rids {
+			if err := b.Delete(rid[:]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 }
 
 // Replace checks the staged content against dNew and, in one transaction, installs it as
