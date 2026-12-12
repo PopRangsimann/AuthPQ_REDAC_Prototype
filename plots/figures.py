@@ -233,6 +233,8 @@ def e1(exp: Path):
     handles, labels = a.get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside upper center", ncol=len(labels))
     notes = ["hollow: requests still pending, p95 of finalized only"] if any(r["pending_max"] > 0 for r in rows) else []
+    if any(math.isnan(r["p95"]) for r in rows):
+        notes.append("no point: no request of the window finalized")
     caveat(fig, x, runs, *notes)
     d = out_dir(x)
     save(fig, d, "fig_e2e")
