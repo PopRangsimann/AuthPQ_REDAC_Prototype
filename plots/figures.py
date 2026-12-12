@@ -245,9 +245,13 @@ def e1(exp: Path):
 # --- E2 -----------------------------------------------------------------------------------------
 
 def auth_rounds(run):
-    """Error-free rounds in the window whose snapshot holds exactly the fixed m (B_min = B_max)."""
+    """Rounds in the window whose authorization completed (Execute ran, so Phase 3 returned
+    no error) on a snapshot of exactly the fixed m (B_min = B_max). An error in the later
+    execution of one batch does not change the authorization just measured, so it does not
+    exclude the round; a failed authorization does."""
     m = run["cfg"]["b_max"]
-    return [r for r in window_rounds(run) if not r.get("error") and r["m"] == m and run["cfg"]["b_min"] == m]
+    return [r for r in window_rounds(run)
+            if r["execute_ns"] > 0 and r["m"] == m and run["cfg"]["b_min"] == m]
 
 
 def compute_s(r):
@@ -324,10 +328,13 @@ def e2(exp_a: Path, exp_b: Path):
     ds = {r["delta_s"] for r in rows_a}
     if len(ds) == 1:
         d = ds.pop()
-        a.plot(ms, [d / m * 1e3 for m in ms], color=INK2, linestyle="--", linewidth=0.7, label="Δ_S / m (wait)")
+        a.plot(ms, [d / m * 1e3 for m in ms], color=INK2, linestyle="--", linewidth=0.7, label=r"$\Delta_S$ / m (wait)")
     a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
           title="(a) Per request, n = %d" % rows_a[0]["n"])
-    a.legend(loc="lower left")
+    # Headroom above the highest curve (two decades on the log axis) so the legend sits clear of the data.
+    lo, hi = a.get_ylim()
+    a.set_ylim(lo, 10 ** (math.ceil(math.log10(hi)) + 2))
+    a.legend(loc="upper right")
 
     for sc in SCHEMES:
         rs = sorted((r for r in rows_b if r["scheme"] == sc), key=lambda r: r["n"])
