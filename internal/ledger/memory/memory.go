@@ -343,16 +343,18 @@ func (l *Ledger) ActiveLock(b uint64) (ledger.Lock, bool) {
 
 func (l *Ledger) SubmitShare(b uint64, ct wire.Digest, sh wire.Share) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	e, ok := l.locks[b]
 	if !ok || e.lk.CT != ct {
+		l.mu.Unlock()
 		return ledger.ErrNoLock
 	}
 	ep := l.epochLocked()
 	if sh.K < 1 || sh.K > uint64(ep.N) {
+		l.mu.Unlock()
 		return ledger.ErrNotMember
 	}
 	if e.submitted[sh.K] {
+		l.mu.Unlock()
 		return ledger.ErrDuplicate
 	}
 	bt := l.batches[b]
@@ -360,7 +362,15 @@ func (l *Ledger) SubmitShare(b uint64, ct wire.Digest, sh wire.Share) error {
 	e.submitted[sh.K] = true
 	l.stats.ShareBytes += uint64(len(l.scheme.EncodePartial(sh.Partial)) + len(sh.Tau))
 	l.write()
-	if err := l.verifier.CheckShare(ep, e.lk, st, bt.anc, sh); err != nil {
+	lk, anc := e.lk, bt.anc
+	l.mu.Unlock()
+	// The share is verified without holding the ledger's lock: verification is pure computation
+	// on the values read above, and holding the lock blocked every reader (a coordinator's
+	// eligibility scan among them) for its duration (plan §9.1 M8).
+	err := l.verifier.CheckShare(ep, lk, st, anc, sh)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err != nil {
 		e.evidence = append(e.evidence, sh)
 		return err
 	}
@@ -446,17 +456,30 @@ func (l *Ledger) checkLocked(t wire.Transition) (*lockEntry, wire.BatchState, []
 }
 
 func (l *Ledger) finalize(req ledger.FinalizeRequest) (ledger.Finalized, error) {
+	t := req.T
+	// Checked against the state read under the lock, verified without it (as SubmitShare), then
+	// applied only if the batch is still under the same lock at the same version.
+	l.mu.Lock()
+	e, st, _, _, err := l.checkLocked(t)
+	if err != nil {
+		l.mu.Unlock()
+		return ledger.Finalized{}, err
+	}
+	ep, lk, anc := l.epochLocked(), e.lk, l.batches[t.B].anc
+	l.mu.Unlock()
+	if err := l.verifier.CheckFinalize(ep, lk, st, anc, req); err != nil {
+		return ledger.Finalized{}, err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	t := req.T
-	e, st, idx, newL, err := l.checkLocked(t)
+	e2, st2, idx, newL, err := l.checkLocked(t)
 	if err != nil {
 		return ledger.Finalized{}, err
 	}
-	bt := l.batches[t.B]
-	if err := l.verifier.CheckFinalize(l.epochLocked(), e.lk, st, bt.anc, req); err != nil {
-		return ledger.Finalized{}, err
+	if e2 != e || st2.V != st.V || l.epochLocked().E != ep.E {
+		return ledger.Finalized{}, ledger.ErrVersion // the lock or state changed while verifying
 	}
+	bt := l.batches[t.B]
 	if err := bt.tree.Set(idx, newL); err != nil {
 		return ledger.Finalized{}, err
 	}

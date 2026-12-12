@@ -251,15 +251,19 @@ def auth_rounds(run):
 
 
 def compute_s(r):
-    """Authorization computation of one round: proposal, review (with spot checks), BAC; the Δ_S
-    wait is timed separately (spot_wait_ns) and excluded."""
+    """Authorization computation of one round, from the eligible snapshot to the BAC (the paper's
+    definition, plan §6 E2): proposal, review (with spot checks), BAC. The Δ_S wait
+    (spot_wait_ns) and the eligibility scan before the snapshot (eligibility_ns) are timed
+    separately and excluded."""
+    if "eligibility_ns" not in r:
+        raise SystemExit("round reports without eligibility_ns: proposal time includes the queue scan; rerun")
     return (r["propose_ns"] + r["review_ns"] + r["bac_ns"]) / NS
 
 
 def e2_rows(runs):
     rows, short = [], 0
     for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
-        per_batch, per_req, spot, nrounds = [], [], [], []
+        per_batch, per_req, spot, scan, queued, nrounds = [], [], [], [], [], []
         for r in rs:
             ar = auth_rounds(r)
             short += len([q for q in window_rounds(r) if q["m"] != r["cfg"]["b_max"]])
@@ -270,12 +274,16 @@ def e2_rows(runs):
             per_batch.append(statistics.median(compute_s(q) for q in ar))
             per_req.append(statistics.median(compute_s(q) / m for q in ar))
             spot.append(statistics.median(q["spot_wait_ns"] / NS for q in ar))
+            scan.append(statistics.median(q["eligibility_ns"] / NS for q in ar))
+            queued.append(statistics.median(q["queued"] for q in ar))
         c = rs[0]["cfg"]
         row = dict(point=pt, scheme=sc, m=c["b_max"], n=c["n"], t=c["t"], p=c["p"],
                    delta_s=parse_duration(c["delta_s"]), repeats=len(rs), rounds_min=min(nrounds))
         row["per_batch_s"], row["per_batch_ci"] = mean_ci(per_batch)
         row["per_req_s"], row["per_req_ci"] = mean_ci(per_req)
         row["spot_wait_s"], _ = mean_ci(spot)
+        row["scan_s"], _ = mean_ci(scan)
+        row["queued"], _ = mean_ci(queued)
         rows.append(row)
     return rows, short
 
@@ -335,7 +343,7 @@ def e2(exp_a: Path, exp_b: Path):
     d = out_dir(xa)
     save(fig, d, "fig_authorization")
     cols = ["point", "scheme", "m", "n", "t", "p", "delta_s", "repeats", "rounds_min", "per_req_s", "per_req_ci",
-            "per_batch_s", "per_batch_ci", "spot_wait_s"]
+            "per_batch_s", "per_batch_ci", "spot_wait_s", "scan_s", "queued"]
     write_table(d / "fig_authorization_a.csv", rows_a, cols)
     write_table(d / "fig_authorization_b.csv", rows_b, cols)
 

@@ -228,6 +228,8 @@ type RoundReport struct {
 	Dropped     int           `json:"dropped"`
 	Batches     int           `json:"batches"`
 	Adaptations int           `json:"adaptations"`
+	Eligibility time.Duration `json:"eligibility_ns"` // scan of the held queue, before the snapshot
+	Queued      int           `json:"queued"`         // requests held when the round started
 	Propose     time.Duration `json:"propose_ns"`
 	Review      time.Duration `json:"review_ns"`
 	BAC         time.Duration `json:"bac_ns"`
@@ -363,7 +365,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		}
 		rep := RoundReport{Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
 			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
-			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
+			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
 			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
 		if err != nil {
 			rep.Err = err.Error()

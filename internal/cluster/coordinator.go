@@ -19,8 +19,13 @@ import (
 
 // Timings of one round's phases (wall clock, at the coordinator).
 type Timings struct {
-	Propose time.Duration // coordinator: candidate checks, selection and its own commitment
-	Review  time.Duration // slowest member: snapshot checks and spot checks (call included)
+	// Eligibility is the coordinator's check of every held request (CheckCandidate), which
+	// yields the eligible queue the batch-size rule needs; it grows with the queue, not with m.
+	// The paper's authorization latency starts after it, at the eligible snapshot (plan §6 E2).
+	Eligibility time.Duration
+	Queued      int           // requests held when the round started (the scan's input)
+	Propose     time.Duration // coordinator: batch size, selection and its own commitment
+	Review      time.Duration // slowest member: snapshot checks and spot checks (call included)
 	// SpotWait is the Δ_S spot-check window the coordinator waits before collecting approvals
 	// (members refuse to approve earlier). Reported apart from computation (plan §6 E2a).
 	SpotWait time.Duration
@@ -103,6 +108,8 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	e := l.Epoch().E
 	pending := self.Pending()
 	_, eligible, bad := phase3.ProposeSnapshot(l, self.VPSPK, e, r, h, pending, len(pending))
+	res.T.Eligibility, res.T.Queued = time.Since(start), len(pending)
+	start = time.Now()
 	if len(bad) > 0 { // stale, revoked or otherwise ineligible: back to the requester for revalidation
 		res.Dropped = bad
 		co.sendBack(bad)
