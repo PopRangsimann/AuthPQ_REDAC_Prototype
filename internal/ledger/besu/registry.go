@@ -160,7 +160,7 @@ func (r *Registry) Send(ctx context.Context, key *ecdsa.PrivateKey, method strin
 	}
 	rc, err := bind.WaitMined(ctx, r.Client, tx.Hash())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("receipt: %w", err)
 	}
 	if rc.Status != types.ReceiptStatusSuccessful {
 		return rc, r.replayRevert(ctx, from, tx, rc.BlockNumber, method)
@@ -191,7 +191,7 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 	}
 	gas, err := r.Client.EstimateGas(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input})
 	if err != nil {
-		return nil, r.decodeRevert(err)
+		return nil, fmt.Errorf("estimate gas: %w", r.decodeRevert(err))
 	}
 	o := opts(ctx, key, r.ChainID)
 	o.Nonce = new(big.Int).SetUint64(s.next)
@@ -199,7 +199,7 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 	tx, err := r.C.RawTransact(o, input)
 	if err != nil {
 		s.known = false // re-read the nonce from the node next time
-		return nil, r.decodeRevert(err)
+		return nil, fmt.Errorf("send (nonce %d, %d bytes): %w", s.next, len(input), r.decodeRevert(err))
 	}
 	s.next++
 	return tx, nil

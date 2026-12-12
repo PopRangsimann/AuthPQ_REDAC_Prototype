@@ -123,10 +123,10 @@ func (l *Ledger) send(method string, args ...any) error {
 func (l *Ledger) sendCtx(ctx context.Context, method string, args ...any) error {
 	rc, err := l.R.Send(ctx, l.Account, method, args...)
 	if err != nil {
-		return mapErr(err)
+		return fmt.Errorf("besu %s: %w", method, mapErr(err))
 	}
 	if err := l.Rep.WaitBlock(ctx, rc.BlockNumber.Uint64()); err != nil {
-		return err
+		return fmt.Errorf("besu %s: replica: %w", method, err)
 	}
 	tx, _, err := l.R.Client.TransactionByHash(ctx, rc.TxHash)
 	calldata := 0
@@ -292,7 +292,7 @@ func (l *Ledger) Finalize(req ledger.FinalizeRequest) error {
 	defer cancel()
 	sigs, err := l.attest(ctx, func(a Attestor) ([]byte, error) { return a.AttestFinalize(ctx, data) })
 	if err != nil {
-		return err
+		return fmt.Errorf("attest finalize: %w", err)
 	}
 	t := req.T
 	return l.sendCtx(ctx, "finalize", t.B, t.V, [hash.Size]byte(t.CT), [hash.Size]byte(t.MRNew),

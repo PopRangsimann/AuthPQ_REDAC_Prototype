@@ -28,12 +28,14 @@ func main() {
 	flag.StringVar(&s.Results, "results", "results", "results root")
 	flag.StringVar(&s.Root, "root", ".", "module root")
 	reset := flag.String("reset", "sh deploy/besu/up.sh", "command that starts a fresh chain")
+	chainLogs := flag.String("chain-logs", "sh deploy/besu/logs.sh", "command printing the validators' logs (empty: none)")
 	flag.Parse()
 	if s.Experiment == "" {
 		fmt.Fprintln(os.Stderr, "runner: -experiment is required")
 		os.Exit(exitUsage)
 	}
 	s.Reset = strings.Fields(*reset)
+	s.ChainLogs = strings.Fields(*chainLogs)
 	s.Log = os.Stdout
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

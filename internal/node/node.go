@@ -217,6 +217,8 @@ func RunVPS(ctx context.Context, e Env, key deploy.Key) error {
 
 // RoundReport is one line of a member's round log (JSON), written when it coordinated a round.
 type RoundReport struct {
+	Start       time.Time     `json:"start"` // wall clock: the coordinator proposed (Authorize began)
+	End         time.Time     `json:"end"`   // wall clock: the round was finalized or failed
 	Round       uint64        `json:"round"`
 	Coordinator uint64        `json:"coordinator"`
 	M           int           `json:"m"`
@@ -230,6 +232,9 @@ type RoundReport struct {
 	Review      time.Duration `json:"review_ns"`
 	BAC         time.Duration `json:"bac_ns"`
 	Execute     time.Duration `json:"execute_ns"`
+	Lock        time.Duration `json:"lock_ns"` // Phase 4 stages: the slowest batch for each
+	Shares      time.Duration `json:"shares_ns"`
+	Finalize    time.Duration `json:"finalize_ns"`
 	Err         string        `json:"error,omitempty"`
 }
 
@@ -346,6 +351,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			x.waitFor(ctx, 0)
 			continue
 		}
+		start := time.Now()
 		res, err := co.Authorize(r)
 		if errors.Is(err, cluster.ErrNotReady) {
 			x.waitFor(ctx, untilOldestDue(m, e.Cfg))
@@ -354,9 +360,10 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		if err == nil {
 			err = co.Execute(&res)
 		}
-		rep := RoundReport{Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
+		rep := RoundReport{Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
 			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
-			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, BAC: res.T.BAC, Execute: res.T.Execute}
+			Adaptations: res.Adaptations, Propose: res.T.Propose, Review: res.T.Review, BAC: res.T.BAC, Execute: res.T.Execute,
+			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
 		if err != nil {
 			rep.Err = err.Error()
 		}

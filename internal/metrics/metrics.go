@@ -28,6 +28,8 @@ func (c *Counter) Load() uint64 { return c.v.Load() }
 var (
 	SpotChecks Counter // requests a member re-checked (Phase 2 spot checks)
 	Rebases    Counter // transitions rebuilt on a newer batch version (Phase 4 Step 4)
+	Expiries   Counter // expired locks with fewer than t shares released (Phase 4 Step 4)
+	StuckLocks Counter // expired locks that could not be released: t shares, never finalized
 )
 
 // Names of the operation counters in a Snapshot.
@@ -42,6 +44,8 @@ const (
 	OpCombine     = "pqch_combine"
 	OpSpotCheck   = "spot_check"
 	OpRebase      = "rebase"
+	OpExpire      = "lock_expire"
+	OpStuckLock   = "lock_stuck"
 )
 
 // Traffic is one served method's messages.
@@ -68,6 +72,7 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpSHA3: hash.Calls(), OpSign: sig.Signs(), OpVerify: sig.Verifies(),
 		OpMerkleNode: merkle.NodeHashes(), OpPQCHHash: h, OpPartAdapt: pa, OpVerifyShare: vs,
 		OpCombine: c, OpSpotCheck: SpotChecks.Load(), OpRebase: Rebases.Load(),
+		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(),
 	}}
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {

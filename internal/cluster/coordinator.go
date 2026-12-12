@@ -23,6 +23,10 @@ type Timings struct {
 	Review  time.Duration // slowest member: snapshot checks and spot checks (call included)
 	BAC     time.Duration // approvals and BAC formation
 	Execute time.Duration // Phase 4 for all batches
+	// Phase 4 stages, the slowest batch of the round for each (batches run in parallel).
+	Lock     time.Duration // lock transaction, mined
+	Shares   time.Duration // t shares requested, computed and recorded on the chain
+	Finalize time.Duration // Combine, attestations and the finalize transaction, mined
 }
 
 // RoundResult reports one round.
@@ -199,11 +203,18 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 		wg.Go(func() { errs[i] = co.executeTransitions(&outs[i], ep, b, parts[b]) })
 	}
 	wg.Wait()
-	for i, b := range bs { // merged in batch order, so results do not depend on scheduling
+	// Merged in batch order, so results do not depend on scheduling. A batch that failed does
+	// not discard the others: their transitions are final on the ledger. The failed batch's
+	// requests stay held and are proposed again in a later round.
+	var failed []error
+	for i, b := range bs {
 		if errs[i] != nil {
-			return fmt.Errorf("batch %d: %w", b, errs[i])
+			failed = append(failed, fmt.Errorf("batch %d: %w", b, errs[i]))
+			continue
 		}
 		o := outs[i]
+		res.T.Lock, res.T.Shares, res.T.Finalize = max(res.T.Lock, o.T.Lock), max(res.T.Shares, o.T.Shares),
+			max(res.T.Finalize, o.T.Finalize)
 		res.Executed = append(res.Executed, o.Executed...)
 		res.Rejected = append(res.Rejected, o.Rejected...)
 		res.Deferred = append(res.Deferred, o.Deferred...)
@@ -220,7 +231,7 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 	if len(res.Executed) > 0 {
 		co.each(func(_ int, p roles.Peer) { _ = p.Forget(res.Executed) })
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // executeTransitions runs batch b's requests of the round: as one coalesced transition (the
@@ -243,14 +254,31 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 	holder := fmt.Sprintf("member-%d", exec.K)
 	t, err := phase4.BuildTransition(l, res.Out.BAC, b, items)
 	if err != nil {
-		return err
+		return fmt.Errorf("build transition: %w", err)
 	}
-	if _, err := phase4.Lock(l, t, holder); err != nil {
-		if !errors.Is(err, ledger.ErrVersion) {
+	stage := time.Now()
+	_, err = phase4.Lock(l, t, holder)
+	if errors.Is(err, ledger.ErrLocked) {
+		// A lock left by an executor that failed before recording t shares is released after
+		// its timeout (Phase 4 Step 4), and the batch is locked again. Before the timeout, or
+		// with t shares recorded, the lock stands.
+		switch xerr := phase4.Expire(l, b); {
+		case xerr == nil:
+			metrics.Expiries.Add(1)
+			_, err = phase4.Lock(l, t, holder)
+		case errors.Is(xerr, ledger.ErrQuorumShares):
+			metrics.StuckLocks.Add(1)
+		}
+	}
+	if err != nil {
+		if errors.Is(err, ledger.ErrLocked) {
 			for _, v := range items { // lock held by another transition: retry in a later round
 				res.Deferred = append(res.Deferred, v.VR.RID)
 			}
 			return nil
+		}
+		if !errors.Is(err, ledger.ErrVersion) {
+			return fmt.Errorf("lock: %w", err)
 		}
 		var rej []phase4.Rejection
 		metrics.Rebases.Add(1)
@@ -260,24 +288,29 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 			return err
 		}
 		if _, err := phase4.Lock(l, t, holder); err != nil {
-			return err
+			return fmt.Errorf("lock after rebase: %w", err)
 		}
 	}
+	res.T.Lock = time.Since(stage)
+	stage = time.Now()
 	if err := co.collectShares(l, res.Out, t, b); err != nil {
-		return err
+		return fmt.Errorf("shares: %w", err)
 	}
+	res.T.Shares = time.Since(stage)
+	stage = time.Now()
 	_, anc, err := l.Batch(b)
 	if err != nil {
-		return err
+		return fmt.Errorf("read batch: %w", err)
 	}
 	rNew, err := phase4.Combine(co.Scheme, ep, anc, t, l.Shares(b, t.CT))
 	if err != nil {
-		return err
+		return fmt.Errorf("combine: %w", err)
 	}
 	res.Adaptations++
 	if err := phase4.Finalize(l, t, res.Out.BAC, rNew); err != nil {
-		return err
+		return fmt.Errorf("finalize: %w", err)
 	}
+	res.T.Finalize = time.Since(stage)
 	for _, v := range items {
 		res.Executed = append(res.Executed, v.VR.RID)
 		res.Bindings[v.VR.RID] = phase4.ExecutionBinding(v.VR, t)

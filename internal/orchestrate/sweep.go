@@ -32,6 +32,7 @@ type Sweep struct {
 	Network    string   // the Besu network file (deploy/besu/qbft-config.json): block period
 	Results    string   // results root; runs go to <Results>/<env>/raw/<name>/
 	Reset      []string // command that starts a fresh chain (empty genesis), run before every run
+	ChainLogs  []string // optional command printing the validators' logs; saved as logs/chain.log
 	Log        io.Writer
 
 	startup, stopWait time.Duration // from the topology
@@ -289,9 +290,24 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 	sum, runErr := r.Execute(rctx)
 	cancel()
 	stopErr := c.Stop(s.stopWait)
-	logErr := SaveOutputs(filepath.Join(rd, "logs"), c.All()...)
+	logErr := errors.Join(SaveOutputs(filepath.Join(rd, "logs"), c.All()...), s.saveChainLogs(ctx, rd))
 	roundErr := writeRounds(filepath.Join(rd, "rounds.jsonl"), c.Members)
 	return sum, errors.Join(runErr, stopErr, logErr, roundErr)
+}
+
+// saveChainLogs runs the chain-logs command, if any, and saves its output with the run, before
+// the next reset discards the validators' logs.
+func (s Sweep) saveChainLogs(ctx context.Context, rd string) error {
+	if len(s.ChainLogs) == 0 {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, s.ChainLogs[0], s.ChainLogs[1:]...)
+	cmd.Dir = s.Root
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("orchestrate: chain logs: %w", err)
+	}
+	return os.WriteFile(filepath.Join(rd, "logs", "chain.log"), out, filePerm)
 }
 
 // policyFile is the dealer's policy directory format (cmd/dealer).

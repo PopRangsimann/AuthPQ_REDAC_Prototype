@@ -289,3 +289,31 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 		}
 	}
 }
+
+// TestAbandonedLockReleased: an executor locks a batch and fails before recording t shares.
+// Before the lock timeout the batch's requests are deferred; after it, the next round's
+// executor releases the lock (expire, Phase 4 Step 4) and finalizes the requests, and a round
+// in which one batch fails still reports the batches that were finalized.
+func TestAbandonedLockReleased(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 2, 8)
+	_, tr, x := lockedTransition(t, f, 0) // batch 0 locked; its executor then "fails"
+	f.submit(1, f.tids[1][2], "other batch")
+	res := f.authorize()
+	if err := f.c.Execute(&res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Deferred) != 1 || len(res.Executed) != 1 {
+		t.Fatalf("before the timeout: deferred %v executed %v", res.Deferred, res.Executed)
+	}
+	f.elapse(f.c.O.Cfg.LockTimeout.D())
+	res = f.authorize()
+	if err := f.c.Execute(&res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Executed) != 1 || res.Executed[0] != x[0].VR.RID {
+		t.Fatalf("after the timeout: executed %v deferred %v", res.Executed, res.Deferred)
+	}
+	if st, _, _ := f.c.L.Batch(tr.B); st.V != tr.V+1 {
+		t.Fatalf("batch version %d, want %d", st.V, tr.V+1)
+	}
+}
