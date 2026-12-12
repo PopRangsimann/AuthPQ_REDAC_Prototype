@@ -1,0 +1,88 @@
+{
+  "name": "pilot-e3",
+  "env": "pilot",
+  "seed": 1,
+  "repeats": 1,
+  "warmup": "30s",
+  "window": "180s",
+  "drain": "10s",
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0.1,
+    "delta_s": "1s",
+    "delta_net": "100ms",
+    "w_r": "5m",
+    "delta_clk": "1s",
+    "b_min": 64,
+    "b_max": 64,
+    "t_max": "60s",
+    "w_lambda": "10s",
+    "lock_timeout": "30s",
+    "transitions": "per_batch",
+    "sources": {
+      "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the value for E1 and E3 is fixed before the EC2 runs",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "pilot placeholder: p_cfg is not decided yet (plan §8); E2a brackets it with p ∈ {0, 1}",
+      "delta_s": "pilot placeholder, not measured; derived from the measured spot-check time + δ_net after this pilot (plan §8)",
+      "delta_net": "pilot placeholder; measured after this pilot (plan §8)",
+      "w_r": "E2/E3: longer than the whole run (warm-up + window + drain), so no request goes stale while it waits in the backlog; staleness under load is measured in E1",
+      "delta_clk": "pilot: every process shares the host's clock; the Besu VM clock was measured 0.6 s off the host (2026-12-12)",
+      "b_min": "E3 fixes the executable batch at m = 64 (paper), adaptive sizing off",
+      "b_max": "E3 fixes the executable batch at m = 64 (paper), adaptive sizing off",
+      "t_max": "E2/E3 hold the batch size fixed (B_min = B_max = m); T_max is set above the time to accumulate the largest m at the offered rate (256 / 16 req/s = 16 s), so no round starts short",
+      "w_lambda": "pilot placeholder; set by calibration (plan §8)",
+      "lock_timeout": "pilot placeholder, a whole number of seconds; derived from the measured share-collection time (plan §8)",
+      "transitions": "the paper's protocol: one coalesced transition per touched batch"
+    }
+  },
+  "workload": {
+    "n_batches": 100,
+    "n_tx_per_batch": 64,
+    "payload_bytes": 256,
+    "n_policies": 4,
+    "n_requesters": 16,
+    "skew": 0.8,
+    "rate": 16
+  },
+  "schemes": [
+    "authpq",
+    "a-nocoalesce"
+  ],
+  "points": [
+    {
+      "skew": 0
+    },
+    {
+      "skew": 0.4
+    },
+    {
+      "skew": 0.8
+    },
+    {
+      "skew": 1.2
+    },
+    {
+      "skew": 0.8,
+      "n_batches": 25
+    }
+  ],
+  "sources": {
+    "name": "M8 pilot of E3 (coalesced redaction against target skew s), reduced to what one laptop carries",
+    "env": "local pilot, not reported (ground rule 7)",
+    "seed": "any fixed value; recorded so the run order and workload are reproducible",
+    "repeats": "pilot: one run per point, enough to check the pipeline and the figure; the EC2 runs use R from §8",
+    "warmup": "pilot: at 16 req/s the backlog holds more than the largest m (256) when the window opens",
+    "window": "pilot: A-NoCoalesce runs one transition per request, serially per batch, so a round at s = 1.2 takes tens of seconds; 180 s holds several",
+    "drain": "E2/E3 are read from the rounds and counters inside the window; requests still in flight after it are not part of their metrics, so the drain is kept short",
+    "schemes": "AuthPQ-REDAC and A-NoCoalesce (isolates coalescing, plan §6); the baselines are added once their models are confirmed (Q3)",
+    "points": "s ∈ {0, 0.4, 0.8, 1.2} (paper), plus one N_batches sensitivity point (plan §6): 25 batches at s = 0.8, a quarter of the base, kept small so the laptop's setup stays short; the EC2 point is set in §8",
+    "n_batches": "pilot: 100 batches (6,400 transactions) keeps the setup to seconds on the laptop; set from the measurement window for EC2 (plan §8)",
+    "n_tx_per_batch": "pilot: m = 64 of the paper's E3; derived from the block gas limit for EC2 (plan §8)",
+    "payload_bytes": "pilot placeholder; a cited application value is chosen before EC2 (plan §8)",
+    "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "skew": "overridden by every point",
+    "rate": "16 req/s: above the measured pilot saturation (≈ 6–7 req/s, pilot-calibrate 2026-12-12), so the queue never runs dry and every round can take exactly m requests; E2/E3 measure per round, not end to end"
+  }
+}

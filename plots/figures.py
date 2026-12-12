@@ -1,0 +1,445 @@
+"""Draw the paper's three figures (plan §6) from an experiment's raw runs, and write the table
+behind each figure next to it. Every number is recomputed from the files the runner wrote
+(run.json, requests.csv, rounds.jsonl, metrics.json, config/*.json); nothing is tuned here.
+
+  python3 -I plots/figures.py e1 results/pilot/raw/pilot-e1
+  python3 -I plots/figures.py e2 results/pilot/raw/pilot-e2a results/pilot/raw/pilot-e2b
+  python3 -I plots/figures.py e3 results/pilot/raw/pilot-e3
+
+Output goes to results/<env>/figures/ (env = pilot or ec2, from the experiment file), under the
+file names the paper's LaTeX includes: fig_e2e.pdf, fig_authorization.pdf, fig_coalescing.pdf.
+"""
+
+import csv
+import json
+import math
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("pdf")
+import matplotlib.pyplot as plt  # noqa: E402
+from scipy import stats  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script's own folder off the path
+from summarize import NS, parse_time, percentile  # noqa: E402
+
+# --- presentation constants -------------------------------------------------------------------
+# Column width of the IEEE conference template (\columnwidth = 3.5 in); two panels side by side.
+COLUMN_IN = 3.5
+HEIGHT_IN = 1.75
+FONT_PT = 7  # IEEE figure text: 7–8 pt at print size
+CONFIDENCE = 0.95  # plan §5: 95 % confidence intervals across repeats
+
+# Scheme colours: fixed slot per scheme (dataviz reference palette, light mode, validated
+# 2026-12-12: worst adjacent CVD ΔE 11.8, normal-vision ΔE 20.5). Slots never move when a scheme
+# is absent. Four slots are below 3:1 against white, so every scheme also has its own marker
+# and each figure ships its table (the palette's relief rule).
+SCHEMES = {
+    "authpq": ("AuthPQ-REDAC", "#257de0", "o"),
+    "a-nobatch": ("A-NoBatch", "#f47230", "s"),
+    "a-nocoalesce": ("A-NoCoalesce", "#00b894", "^"),
+    "b-li": ("B-Li [1]", "#f2a600", "D"),
+    "b-liu": ("B-Liu [26]", "#ee7fac", "v"),
+    "b-xue": ("B-Xue [32]", "#008a17", "P"),
+}
+# Ordinal ramp for the spot-check rate p (one hue, light→dark; validated --ordinal).
+P_RAMP = ["#84b9f3", "#257de0", "#0f4a96"]
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+
+
+def style():
+    plt.rcParams.update({
+        "font.size": FONT_PT, "axes.titlesize": FONT_PT, "axes.labelsize": FONT_PT,
+        "xtick.labelsize": FONT_PT - 1, "ytick.labelsize": FONT_PT - 1, "legend.fontsize": FONT_PT - 1,
+        "pdf.fonttype": 42, "ps.fonttype": 42,  # embed TrueType: required by IEEE PDF eXpress
+        "axes.edgecolor": AXIS, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
+        "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
+        "grid.color": GRID, "grid.linewidth": 0.5, "lines.linewidth": 1.0, "lines.markersize": 3.5,
+        "legend.frameon": False, "text.color": INK,
+    })
+
+
+# --- reading runs -----------------------------------------------------------------------------
+
+def load_runs(exp: Path):
+    """Every completed run of an experiment, with its point, scheme, resolved config and records.
+    Failed runs are listed and skipped (the runner already kept them out of the results)."""
+    x = json.loads((exp / "experiment.json").read_text())
+    runs, failed = [], []
+    for rj in sorted(exp.glob("p*/*/r*/run.json")):
+        rd = rj.parent
+        rec = json.loads(rj.read_text())
+        if rec.get("error"):
+            failed.append(str(rd.relative_to(exp)))
+            continue
+        cfg = json.loads((rd / "config" / "protocol.json").read_text())
+        wl = json.loads((rd / "config" / "workload.json").read_text())
+        s = rec["summary"]
+        ws, we = parse_time(s["window_start"]), parse_time(s["window_end"])
+        rounds = [json.loads(l)["report"] for l in (rd / "rounds.jsonl").read_text().splitlines() if l]
+        runs.append(dict(dir=rd, point=rec["task"]["point"], scheme=rec["task"]["scheme"],
+                         repeat=rec["task"]["repeat"], over=rec.get("point", {}), cfg=cfg, wl=wl,
+                         summary=s, ws=ws, we=we, rounds=rounds))
+    if failed:
+        print(f"{exp.name}: skipped {len(failed)} failed run(s): {', '.join(failed)}", file=sys.stderr)
+    return x, runs
+
+
+def in_window(r, run, key="start"):
+    return run["ws"] <= parse_time(r[key]) < run["we"]
+
+
+def window_rounds(run, key="start"):
+    return [r for r in run["rounds"] if in_window(r, run, key)]
+
+
+def requests(run):
+    out = defaultdict(int)
+    lat = []
+    with open(run["dir"] / "requests.csv") as f:
+        for r in csv.DictReader(f):
+            if r["in_window"] != "true":
+                continue
+            out[r["outcome"]] += 1
+            if r["outcome"] == "finalized":
+                lat.append((int(r["finalized_ns"]) - int(r["scheduled_ns"])) / NS)
+    return out, lat
+
+
+def counters(run):
+    """Window deltas (end − start snapshot) summed over every node: ops, CPU, ledger by method."""
+    m = json.loads((run["dir"] / "metrics.json").read_text())
+    ops, gas, txs, calldata = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
+    cpu = 0
+    for node, end in m["end"]["nodes"].items():
+        start = m["start"]["nodes"].get(node, {})
+        for k, v in end.get("Ops", {}).items():
+            ops[k] += v - start.get("Ops", {}).get(k, 0)
+        cpu += (end["CPUUser"] + end["CPUSys"]) - (start.get("CPUUser", 0) + start.get("CPUSys", 0))
+        for meth, v in (end.get("Ledger") or {}).items():
+            s0 = (start.get("Ledger") or {}).get(meth, {})
+            gas[meth] += v["Gas"] - s0.get("Gas", 0)
+            txs[meth] += v["Txs"] - s0.get("Txs", 0)
+            calldata[meth] += v["Calldata"] - s0.get("Calldata", 0)
+    return dict(ops=ops, cpu_s=cpu / NS, gas=gas, txs=txs, calldata=calldata)
+
+
+# --- aggregation across repeats ---------------------------------------------------------------
+
+def mean_ci(xs):
+    """Mean and the half-width of its two-sided CONFIDENCE interval (Student t over repeats);
+    half-width is nan with a single repeat."""
+    xs = [x for x in xs if not math.isnan(x)]
+    if not xs:
+        return float("nan"), float("nan")
+    if len(xs) == 1:
+        return xs[0], float("nan")
+    t = stats.t.ppf(0.5 + CONFIDENCE / 2, len(xs) - 1)
+    return statistics.fmean(xs), t * statistics.stdev(xs) / math.sqrt(len(xs))
+
+
+def group(runs, key):
+    g = defaultdict(list)
+    for r in runs:
+        g[key(r)].append(r)
+    return g
+
+
+def write_table(path: Path, rows, cols):
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        for r in rows:
+            w.writerow({c: (f"{r[c]:.6g}" if isinstance(r[c], float) else r[c]) for c in cols})
+    print(f"wrote {path}")
+
+
+def save(fig, d: Path, name: str):
+    fig.savefig(d / f"{name}.pdf")
+    fig.savefig(d / f"{name}.png", dpi=300)  # preview only; the paper uses the PDF
+    print(f"wrote {d / name}.pdf (+ .png preview)")
+
+
+def out_dir(x):
+    d = Path("results") / x["env"] / "figures"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def errbar(ax, xs, ys, es, scheme, hollow=None, **kw):
+    label, color, marker = SCHEMES[scheme]
+    ax.plot(xs, ys, color=color, marker=marker, label=label, zorder=3, **kw)
+    if any(not math.isnan(e) for e in es):
+        ax.errorbar(xs, ys, yerr=[0 if math.isnan(e) else e for e in es], fmt="none", ecolor=color,
+                    elinewidth=0.6, capsize=1.5, zorder=2)
+    for i, h in enumerate(hollow or []):
+        if h:  # requests still pending: the latency shown covers finalized requests only
+            ax.plot([xs[i]], [ys[i]], marker=marker, markerfacecolor="white", markeredgecolor=color,
+                    linestyle="none", zorder=4)
+
+
+def caveat(fig, x, runs, *notes):
+    """One footnote line under both panels: environment, repeats, and any reading notes. Laid out
+    by the constrained-layout engine, so it never overlaps the axis labels."""
+    reps = sorted({r["repeat"] for r in runs})
+    parts = [f"{x['env']}, R = {len(reps)}"]
+    if x["env"] != "ec2":
+        parts.append("local pilot, not for the paper")
+    parts += list(notes)
+    fig.supxlabel(" · ".join(parts), fontsize=FONT_PT - 2, color=INK2)
+
+
+# --- E1 -----------------------------------------------------------------------------------------
+
+def e1(exp: Path):
+    x, runs = load_runs(exp)
+    rows = []
+    for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
+        per = []
+        for r in rs:
+            out, lat = requests(r)
+            window = (r["we"] - r["ws"]).total_seconds()
+            per.append(dict(offered=r["summary"]["scheduled"] / window, thr=r["summary"]["throughput"],
+                            p50=percentile(lat, 0.5), p95=percentile(lat, 0.95), p99=percentile(lat, 0.99),
+                            pending=out.get("pending", 0), refused=out.get("refused", 0)))
+        row = dict(point=pt, scheme=sc, rate=float(rs[0]["wl"]["rate"]), repeats=len(rs))
+        for k in ("offered", "thr", "p50", "p95", "p99"):
+            row[k], row[k + "_ci"] = mean_ci([p[k] for p in per])
+        row["pending_max"] = max(p["pending"] for p in per)
+        row["refused_max"] = max(p["refused"] for p in per)
+        rows.append(row)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
+    by = group(rows, lambda r: r["scheme"])
+    lim = max(r["rate"] for r in rows)
+    a.plot([0, lim], [0, lim], color=AXIS, linestyle="--", linewidth=0.6, zorder=1)  # all offered load served
+    for sc in SCHEMES:
+        if sc not in by:
+            continue
+        rs = sorted(by[sc], key=lambda r: r["rate"])
+        xs = [r["rate"] for r in rs]
+        errbar(a, xs, [r["thr"] for r in rs], [r["thr_ci"] for r in rs], sc)
+        errbar(b, xs, [r["p95"] for r in rs], [r["p95_ci"] for r in rs], sc,
+               hollow=[r["pending_max"] > 0 for r in rs])
+    a.set(xlabel="Offered load λ (req/s)", ylabel="Completed (req/s)", title="(a) Throughput")
+    b.set(xlabel="Offered load λ (req/s)", ylabel="p95 latency (s)", title="(b) p95 latency", yscale="log")
+    a.set_ylim(bottom=0)
+    a.set_xlim(left=0)
+    b.set_xlim(left=0)
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncol=len(labels))
+    notes = ["hollow: requests still pending, p95 of finalized only"] if any(r["pending_max"] > 0 for r in rows) else []
+    caveat(fig, x, runs, *notes)
+    d = out_dir(x)
+    save(fig, d, "fig_e2e")
+    write_table(d / "fig_e2e.csv", rows, ["point", "scheme", "rate", "repeats", "offered", "offered_ci", "thr", "thr_ci",
+                                          "p50", "p50_ci", "p95", "p95_ci", "p99", "p99_ci", "pending_max", "refused_max"])
+
+
+# --- E2 -----------------------------------------------------------------------------------------
+
+def auth_rounds(run):
+    """Error-free rounds in the window whose snapshot holds exactly the fixed m (B_min = B_max)."""
+    m = run["cfg"]["b_max"]
+    return [r for r in window_rounds(run) if not r.get("error") and r["m"] == m and run["cfg"]["b_min"] == m]
+
+
+def compute_s(r):
+    """Authorization computation of one round: proposal, review (with spot checks), BAC; the Δ_S
+    wait is timed separately (spot_wait_ns) and excluded."""
+    return (r["propose_ns"] + r["review_ns"] + r["bac_ns"]) / NS
+
+
+def e2_rows(runs):
+    rows, short = [], 0
+    for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
+        per_batch, per_req, spot, nrounds = [], [], [], []
+        for r in rs:
+            ar = auth_rounds(r)
+            short += len([q for q in window_rounds(r) if q["m"] != r["cfg"]["b_max"]])
+            nrounds.append(len(ar))
+            if not ar:
+                continue
+            m = r["cfg"]["b_max"]
+            per_batch.append(statistics.median(compute_s(q) for q in ar))
+            per_req.append(statistics.median(compute_s(q) / m for q in ar))
+            spot.append(statistics.median(q["spot_wait_ns"] / NS for q in ar))
+        c = rs[0]["cfg"]
+        row = dict(point=pt, scheme=sc, m=c["b_max"], n=c["n"], t=c["t"], p=c["p"],
+                   delta_s=parse_duration(c["delta_s"]), repeats=len(rs), rounds_min=min(nrounds))
+        row["per_batch_s"], row["per_batch_ci"] = mean_ci(per_batch)
+        row["per_req_s"], row["per_req_ci"] = mean_ci(per_req)
+        row["spot_wait_s"], _ = mean_ci(spot)
+        rows.append(row)
+    return rows, short
+
+
+def parse_duration(s):
+    """Go duration strings as written in the configs (e.g. "1s", "100ms", "2m")."""
+    units = [("ms", 1e-3), ("us", 1e-6), ("µs", 1e-6), ("ns", 1e-9), ("h", 3600), ("m", 60), ("s", 1)]
+    for u, f in units:
+        if s.endswith(u) and s[: -len(u)].replace(".", "", 1).isdigit():
+            return float(s[: -len(u)]) * f
+    raise ValueError(f"unsupported duration {s!r}")
+
+
+def e2(exp_a: Path, exp_b: Path):
+    xa, ra = load_runs(exp_a)
+    xb, rb = load_runs(exp_b)
+    rows_a, short_a = e2_rows(ra)
+    rows_b, short_b = e2_rows(rb)
+    for name, short in (("E2a", short_a), ("E2b", short_b)):
+        if short:
+            print(f"{name}: {short} round(s) in the window did not hold the fixed m and were left out", file=sys.stderr)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
+    ps = sorted({r["p"] for r in rows_a})
+    if len(ps) > len(P_RAMP):
+        raise SystemExit(f"E2a has {len(ps)} values of p; the ordinal ramp has {len(P_RAMP)} steps")
+    ramp = P_RAMP if len(ps) == len(P_RAMP) else P_RAMP[-len(ps):]
+    for p, color in zip(ps, ramp):
+        rs = sorted((r for r in rows_a if r["p"] == p and r["scheme"] == "authpq"), key=lambda r: r["m"])
+        xs = [r["m"] for r in rs]
+        a.plot(xs, [r["per_req_s"] * 1e3 for r in rs], color=color, marker="o", label=f"p = {p:g}", zorder=3)
+        es = [r["per_req_ci"] * 1e3 for r in rs]
+        if any(not math.isnan(e) for e in es):
+            a.errorbar(xs, [r["per_req_s"] * 1e3 for r in rs], yerr=[0 if math.isnan(e) else e for e in es],
+                       fmt="none", ecolor=color, elinewidth=0.6, capsize=1.5)
+    # Reference, same unit: the Δ_S wait spread over the batch (it is a wait, not computation).
+    ms = sorted({r["m"] for r in rows_a})
+    ds = {r["delta_s"] for r in rows_a}
+    if len(ds) == 1:
+        d = ds.pop()
+        a.plot(ms, [d / m * 1e3 for m in ms], color=INK2, linestyle="--", linewidth=0.7, label="Δ_S / m (wait)")
+    a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
+          title="(a) Per request, n = %d" % rows_a[0]["n"])
+    a.legend(loc="lower left")
+
+    for sc in SCHEMES:
+        rs = sorted((r for r in rows_b if r["scheme"] == sc), key=lambda r: r["n"])
+        if rs:
+            errbar(b, [r["n"] for r in rs], [r["per_batch_s"] * 1e3 for r in rs],
+                   [r["per_batch_ci"] * 1e3 for r in rs], sc)
+    b.set(xlabel="Committee size n", ylabel="Per-batch auth. (ms)", title="(b) Per batch, m = %d" % rows_b[0]["m"])
+    b.set_xticks(sorted({r["n"] for r in rows_b}))
+    b.set_ylim(bottom=0)
+    if len({r["scheme"] for r in rows_b}) > 1:
+        b.legend(loc="upper left")
+    caveat(fig, xa, ra + rb)
+    d = out_dir(xa)
+    save(fig, d, "fig_authorization")
+    cols = ["point", "scheme", "m", "n", "t", "p", "delta_s", "repeats", "rounds_min", "per_req_s", "per_req_ci",
+            "per_batch_s", "per_batch_ci", "spot_wait_s"]
+    write_table(d / "fig_authorization_a.csv", rows_a, cols)
+    write_table(d / "fig_authorization_b.csv", rows_b, cols)
+
+
+# --- E3 -----------------------------------------------------------------------------------------
+
+def zipf_expected_distinct(n, s, m):
+    """E|Ω| for m independent Zipf(s) draws over n batches (weights (k+1)^−s, as
+    internal/workload.Zipf.ExpectedDistinct)."""
+    w = [(k + 1) ** -s for k in range(n)]
+    tot = sum(w)
+    return sum(1 - (1 - x / tot) ** m for x in w)
+
+
+def e3(exp: Path):
+    x, runs = load_runs(exp)
+    base_n = x["workload"]["n_batches"]
+    rows = []
+    for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
+        per = []
+        for r in rs:
+            wr = [q for q in window_rounds(r) if q["executed"] > 0]
+            executed = sum(q["executed"] for q in wr)
+            if not executed:
+                continue
+            # Counters are window snapshots; the redactions they pay for are those of rounds that
+            # end inside the window (gas is spent at execution, at the end of a round).
+            ended = sum(q["executed"] for q in window_rounds(r, "end"))
+            c = counters(r)
+            nb, s = r["wl"]["n_batches"], r["wl"]["skew"]
+            per.append(dict(
+                adapt_per_k=1000 * sum(q["adaptations"] for q in wr) / executed,
+                expected_per_k=1000 * sum(zipf_expected_distinct(nb, s, q["executed"]) for q in wr) / executed,
+                # |Ω_r| / m_exec: batches adapted per executed request. Only the coalesced scheme has
+                # one adaptation per touched batch; "batches" also counts deferred requests' batches.
+                omega_over_m=(statistics.fmean(q["adaptations"] / q["executed"] for q in wr)
+                              if r["cfg"]["transitions"] == "per_batch" else float("nan")),
+                deferred=sum(q["deferred"] for q in wr),
+                gas_per=sum(c["gas"].values()) / ended if ended else float("nan"),
+                gas_lock=c["gas"].get("lock", 0) / ended if ended else float("nan"),
+                gas_shares=c["gas"].get("submitShare", 0) / ended if ended else float("nan"),
+                gas_finalize=c["gas"].get("finalize", 0) / ended if ended else float("nan"),
+                txs_per=sum(c["txs"].values()) / ended if ended else float("nan"),
+                calldata_per=sum(c["calldata"].values()) / ended if ended else float("nan"),
+                merkle_per=c["ops"]["merkle_node_hash"] / ended if ended else float("nan"),
+                partadapt_per=c["ops"]["pqch_partadapt"] / ended if ended else float("nan"),
+                verifyshare_per=c["ops"]["pqch_verifyshare"] / ended if ended else float("nan"),
+                combine_per=c["ops"]["pqch_combine"] / ended if ended else float("nan"),
+                cpu_per=c["cpu_s"] / ended if ended else float("nan"),
+                rounds=len(wr), executed=executed))
+        if not per:
+            continue
+        row = dict(point=pt, scheme=sc, skew=float(rs[0]["wl"]["skew"]), n_batches=rs[0]["wl"]["n_batches"],
+                   repeats=len(rs), rounds_min=min(p["rounds"] for p in per),
+                   executed_min=min(p["executed"] for p in per))
+        for k in per[0]:
+            if k not in ("rounds", "executed"):
+                row[k], row[k + "_ci"] = mean_ci([p[k] for p in per])
+        rows.append(row)
+
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
+    main = [r for r in rows if r["n_batches"] == base_n]
+    sens = [r for r in rows if r["n_batches"] != base_n]
+    for sc in SCHEMES:
+        rs = sorted((r for r in main if r["scheme"] == sc), key=lambda r: r["skew"])
+        if not rs:
+            continue
+        xs = [r["skew"] for r in rs]
+        errbar(a, xs, [r["adapt_per_k"] for r in rs], [r["adapt_per_k_ci"] for r in rs], sc)
+        errbar(b, xs, [r["gas_per"] / 1e6 for r in rs], [r["gas_per_ci"] / 1e6 for r in rs], sc)
+        if sc == "authpq":  # analytic reference: independent Zipf draws, per round's executed count
+            a.plot(xs, [r["expected_per_k"] for r in rs], color=INK2, linestyle="--", linewidth=0.7,
+                   label="E|Ω_r| (Zipf)", zorder=1)
+        for r in (q for q in sens if q["scheme"] == sc):
+            _, color, marker = SCHEMES[sc]
+            for ax, y in ((a, r["adapt_per_k"]), (b, r["gas_per"] / 1e6)):
+                ax.plot([r["skew"]], [y], marker=marker, markerfacecolor="white", markeredgecolor=color,
+                        linestyle="none", zorder=4)
+
+    a.set(xlabel="Zipf skew s", ylabel="Adaptations / 1,000 redactions", title="(a) PQCH adaptations")
+    b.set(xlabel="Zipf skew s", ylabel="Gas per redaction (M)", title="(b) Ledger cost")
+    a.set_ylim(bottom=0)
+    b.set_ylim(bottom=0)
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncol=len(labels))
+    notes = [f"hollow: N_batches = {sens[0]['n_batches']} (base {base_n})"] if sens else []
+    caveat(fig, x, runs, *notes)
+    d = out_dir(x)
+    save(fig, d, "fig_coalescing")
+    keys = ["adapt_per_k", "expected_per_k", "omega_over_m", "deferred", "gas_per", "gas_lock", "gas_shares",
+            "gas_finalize", "txs_per", "calldata_per", "merkle_per", "partadapt_per", "verifyshare_per",
+            "combine_per", "cpu_per"]
+    cols = ["point", "scheme", "skew", "n_batches", "repeats", "rounds_min", "executed_min"]
+    for k in keys:
+        cols += [k, k + "_ci"]
+    write_table(d / "fig_coalescing.csv", rows, cols)
+
+
+def main(argv):
+    style()
+    cmds = {"e1": (e1, 1), "e2": (e2, 2), "e3": (e3, 1)}
+    if len(argv) < 2 or argv[1] not in cmds or len(argv) - 2 != cmds[argv[1]][1]:
+        raise SystemExit(__doc__)
+    fn, _ = cmds[argv[1]]
+    fn(*[Path(p) for p in argv[2:]])
+
+
+if __name__ == "__main__":
+    main(sys.argv)
