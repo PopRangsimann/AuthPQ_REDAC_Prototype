@@ -423,7 +423,7 @@ def e3(exp: Path):
         errbar(b, xs, [r["gas_per"] / 1e6 for r in rs], [r["gas_per_ci"] / 1e6 for r in rs], sc)
         if sc == "authpq":  # analytic reference: independent Zipf draws, per round's executed count
             a.plot(xs, [r["expected_per_k"] for r in rs], color=INK2, linestyle="--", linewidth=0.7,
-                   label="E|Ω_r| (Zipf)", zorder=1)
+                   label=r"E$|\Omega_r|$ (Zipf)", zorder=1)
         for r in (q for q in sens if q["scheme"] == sc):
             _, color, marker = SCHEMES[sc]
             for ax, y in ((a, r["adapt_per_k"]), (b, r["gas_per"] / 1e6)):

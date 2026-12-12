@@ -784,6 +784,28 @@ one request per ≈ 4 s round (Δ_S + 3 blocks, both placeholders). Those runs a
 (`pilot-e1.before-lock-fixes`) and E1 is rerun in full with the fixed code after E2–E3, so no
 figure mixes code versions.
 
+The overnight queue (E2a, E2b, E3 with the code after findings 26–28) found two more faults:
+29. **Sending back a request could delete the only copy of its new content.** A finalize that
+    lands after its executor stopped waiting leaves the request queued; the next coordinator
+    finds it stale and sent it back, unstaging its payload before the stores' Replace ran
+    (E2b, n = 32: a member ended with "payload: not found"). Sent-back requests whose D' is
+    already current, or whose batch is under an active lock, now keep their staged payload
+    (`keepStaged`, regression test `TestSendBackKeepsFinalizedPayload`).
+30. **Members checked transitions against a replica one block behind the executor.** The
+    executor asks for shares right after its lock is mined; a member whose replica had not yet
+    applied that block refused with "transition does not verify". With fewer than t shares the
+    batch stayed locked until the lock timeout and later requests on it were deferred: in 6 of
+    9 E3 runs, up to 50 % of the requests in a run were deferred. Members now catch up to the
+    chain head before checking a transition (and before reviewing a snapshot whose reference
+    block they have not applied), as the validator sidecars already did
+    (`TestMemberCatchesUpBeforeContributing`, which fails without the fix with the pilot's error).
+    All E1–E3 pilot runs before finding 30 are kept aside (`*.before-member-sync`) and every
+    experiment is rerun with one code version.
+
+E2b at n = 32 (32 member processes, 4 validators and 4 sidecars on one 8-core laptop) was
+overloaded: a 102 s eligibility scan and 1,648 of 2,471 submissions timing out. Points that
+large need the EC2 layout (D3); locally they are infeasible, not a result.
+
 ---
 
 ## 10. Decisions needed

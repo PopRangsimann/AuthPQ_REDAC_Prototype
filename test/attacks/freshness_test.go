@@ -2,6 +2,8 @@ package attacks
 
 import (
 	"errors"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -351,5 +353,55 @@ func TestSendBackKeepsFinalizedPayload(t *testing.T) {
 	}
 	if _, ok := st.Staged(loser.VR.RID); ok {
 		t.Error("payload of a stale, never-finalized request was kept")
+	}
+}
+
+// laggingReplica is a member's ledger replica that has not yet applied the newest lock: a
+// lock appears only after Sync, as on a Besu replica one block behind the executor.
+type laggingReplica struct {
+	ledger.Ledger
+	mu   sync.Mutex
+	seen map[wire.Digest]bool // C^T of locks applied by the last Sync
+	nb   uint64
+}
+
+func (r *laggingReplica) ActiveLock(b uint64) (ledger.Lock, bool) {
+	lk, ok := r.Ledger.ActiveLock(b)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !ok || !r.seen[lk.CT] {
+		return ledger.Lock{}, false
+	}
+	return lk, true
+}
+
+func (r *laggingReplica) Sync() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for b := range r.nb {
+		if lk, ok := r.Ledger.ActiveLock(b); ok {
+			r.seen[lk.CT] = true
+		}
+	}
+	return nil
+}
+
+// TestMemberCatchesUpBeforeContributing: a member whose replica has not yet applied the
+// executor's lock must catch up before checking the transition, not refuse its share
+// (plan §9.1 M8, finding 30: refusals left batches locked until the lock timeout).
+func TestMemberCatchesUpBeforeContributing(t *testing.T) {
+	if os.Getenv(besuEnv) != "" {
+		t.Skip("in-memory only: wraps the members' ledger to simulate a lagging replica")
+	}
+	const nBatches = 2
+	f := newFixture(t, testCfg(4, 3, 0), nBatches, 4)
+	for _, m := range f.c.Members {
+		m.L = &laggingReplica{Ledger: m.L, seen: map[wire.Digest]bool{}, nb: nBatches}
+	}
+	f.submit(0, f.tids[0][0], "x")
+	f.submit(1, f.tids[1][0], "y")
+	res, err := f.c.Round()
+	if err != nil || len(res.Executed) != 2 {
+		t.Fatalf("round with lagging member replicas: %v, executed %v", err, res.Executed)
 	}
 }
