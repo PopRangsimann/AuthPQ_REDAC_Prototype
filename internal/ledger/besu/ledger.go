@@ -121,7 +121,7 @@ func (l *Ledger) send(method string, args ...any) error {
 }
 
 func (l *Ledger) sendCtx(ctx context.Context, method string, args ...any) error {
-	rc, err := l.R.Send(ctx, l.Account, method, args...)
+	rc, err := l.R.SendWait(ctx, l.Account, l.Rep.WaitReceipt, method, args...)
 	if err != nil {
 		return fmt.Errorf("besu %s: %w", method, mapErr(err))
 	}

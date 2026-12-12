@@ -116,7 +116,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 	}
 	rqs, tids, err := r.setup(c)
 	if err != nil {
-		return sum, err
+		return sum, fmt.Errorf("harness: setup: %w", err)
 	}
 	sum.SetupDuration = time.Since(setupStart)
 
@@ -286,6 +286,13 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 		case <-time.After(time.Until(deadline)):
 		case <-afterBlock(ctx, c):
 		}
+	}
+	// A run whose time bound passed before the drain ended observed nothing after that moment
+	// (its client is closed): it is an error, not a run in which nothing was finalized.
+	if err := ctx.Err(); err != nil {
+		attempts.Wait()
+		return sum, fmt.Errorf("harness: the run's time bound passed before the drain ended (setup took %v): %w",
+			sum.SetupDuration.Round(time.Second), err)
 	}
 	// Attempts still waiting on the VPS finish within its call timeout; then the records are
 	// final.

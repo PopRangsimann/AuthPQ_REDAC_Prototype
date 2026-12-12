@@ -167,8 +167,8 @@ func blockTime(h *types.Header) time.Time { return time.Unix(int64(h.Time), 0).U
 func (rep *Replica) Run(ctx context.Context) error {
 	heads := make(chan *types.Header)
 	sub, err := rep.R.Client.SubscribeNewHead(ctx, heads)
-	if err != nil {
-		return err
+	if err != nil { // e.g. an HTTP endpoint (no subscriptions): fail every waiting reader now
+		return rep.fail(fmt.Errorf("besu: replica cannot follow new blocks: %w", err))
 	}
 	defer sub.Unsubscribe()
 	if err := rep.Sync(ctx); err != nil { // catch up to the current head
@@ -462,6 +462,33 @@ func (rep *Replica) applyFinalize(b uint64, f map[string]any) error {
 		return errors.New("finalize data does not match the event")
 	}
 	return rep.Mem.Finalize(req)
+}
+
+// WaitReceipt returns a transaction's receipt, asking for it again after every block the
+// replica applies instead of on a fixed poll (bind.WaitMined polls once a second, which with
+// 1 s blocks adds about half a block to every write; plan §9.1 M8). The replica must be
+// running (Run).
+func (rep *Replica) WaitReceipt(ctx context.Context, h common.Hash) (*types.Receipt, error) {
+	for {
+		rep.mu.Lock()
+		ch, err := rep.changed, rep.err // taken before the query, so no block is missed
+		rep.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		rc, err := rep.R.Client.TransactionReceipt(ctx, h)
+		if err == nil {
+			return rc, nil
+		}
+		if !errors.Is(err, ethereum.NotFound) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ch:
+		}
+	}
 }
 
 // WaitUntil waits until cond holds, re-checking it after every applied block.

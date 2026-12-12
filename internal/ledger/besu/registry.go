@@ -153,12 +153,26 @@ const selectorLen = 4
 // Send sends a transaction and waits for it to be included. A revert is returned as an error
 // (RevertError when the contract's custom error is known); the receipt carries gas used.
 func (r *Registry) Send(ctx context.Context, key *ecdsa.PrivateKey, method string, args ...any) (*types.Receipt, error) {
+	return r.SendWait(ctx, key, nil, method, args...)
+}
+
+// ReceiptWaiter waits until a transaction is mined and returns its receipt.
+type ReceiptWaiter func(ctx context.Context, h common.Hash) (*types.Receipt, error)
+
+// SendWait is Send with a given way of waiting for the receipt; nil polls (bind.WaitMined,
+// once a second).
+func (r *Registry) SendWait(ctx context.Context, key *ecdsa.PrivateKey, wait ReceiptWaiter, method string, args ...any) (*types.Receipt, error) {
 	from := crypto.PubkeyToAddress(key.PublicKey)
 	tx, err := r.submit(ctx, key, from, method, args)
 	if err != nil {
 		return nil, err
 	}
-	rc, err := bind.WaitMined(ctx, r.Client, tx.Hash())
+	if wait == nil {
+		wait = func(ctx context.Context, h common.Hash) (*types.Receipt, error) {
+			return bind.WaitMined(ctx, r.Client, h)
+		}
+	}
+	rc, err := wait(ctx, tx.Hash())
 	if err != nil {
 		return nil, fmt.Errorf("receipt: %w", err)
 	}
@@ -171,6 +185,20 @@ func (r *Registry) Send(ctx context.Context, key *ecdsa.PrivateKey, method strin
 // submit estimates gas (a revert is reported here, without a transaction) and sends the
 // transaction with the account's next nonce.
 func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from common.Address, method string, args []any) (*types.Transaction, error) {
+	// Gas is estimated here, against the latest block, rather than by the bound contract: its
+	// estimation first reads the contract's code at the "pending" block, and Besu under load
+	// was seen to answer that with a non-string result (plan §9.1, item 13). A revert is
+	// still reported here, before any transaction is sent. Estimation does not depend on the
+	// nonce, so it runs before the sender's lock: one account's transactions are estimated in
+	// parallel (plan §9.1 M8: holding the lock serialized them, one large one per block).
+	input, err := r.ABI.Pack(method, args...)
+	if err != nil {
+		return nil, err
+	}
+	gas, err := r.Client.EstimateGas(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input})
+	if err != nil {
+		return nil, fmt.Errorf("estimate gas: %w", r.decodeRevert(err))
+	}
 	s := r.sender(from)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -180,18 +208,6 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 			return nil, err
 		}
 		s.next, s.known = n, true
-	}
-	// Gas is estimated here, against the latest block, rather than by the bound contract: its
-	// estimation first reads the contract's code at the "pending" block, and Besu under load
-	// was seen to answer that with a non-string result (plan §9.1, item 13). A revert is
-	// still reported here, before any transaction is sent.
-	input, err := r.ABI.Pack(method, args...)
-	if err != nil {
-		return nil, err
-	}
-	gas, err := r.Client.EstimateGas(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input})
-	if err != nil {
-		return nil, fmt.Errorf("estimate gas: %w", r.decodeRevert(err))
 	}
 	o := opts(ctx, key, r.ChainID)
 	o.Nonce = new(big.Int).SetUint64(s.next)
