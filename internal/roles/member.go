@@ -132,11 +132,9 @@ func (m *Member) Exclude(rid wire.Digest) {
 // Review is the member's check of a proposal (Phase 3 Step 2, plus the spot checks of Phase 2
 // Step 4). It records when the proposal was seen, which starts the window Δ_S.
 func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.Commitment, *Evidence, error) {
-	if snap.H > m.L.Height() { // the coordinator's reference block is not yet applied here
-		if err := m.catchUp(); err != nil {
-			return phase3.Commitment{}, nil, err
-		}
-	}
+	// The coordinator's reference block may not yet be applied here; if it never is, the
+	// snapshot check below refuses, as before.
+	_ = m.waitFor(func() bool { return m.L.Height() >= snap.H })
 	vs, err := phase3.CheckSnapshot(m.L, m.VPSPK, snap, m.Held)
 	if err != nil {
 		return phase3.Commitment{}, nil, err
@@ -193,12 +191,13 @@ func (m *Member) ApproveCA(ca wire.Digest) (wire.Approval, error) {
 // adaptation share for the locked C^T.
 func (m *Member) Contribute(out wire.AuthOutput, t wire.Transition) (wire.Share, error) {
 	// The executor asks for shares right after its lock is on the chain; this member's
-	// replica may not have applied that block yet. Like the validator sidecars before they
-	// attest, it first catches up to the chain head, so it checks the transition against the
-	// state the executor built it on (plan §9.1 M8, finding 30).
-	if err := m.catchUp(); err != nil {
-		return wire.Share{}, err
-	}
+	// replica may not have applied that block yet. It waits until its replica shows the lock,
+	// so it checks the transition against the state the executor built it on (plan §9.1 M8,
+	// findings 30-31). If the lock never appears the check below refuses, as before.
+	_ = m.waitFor(func() bool {
+		lk, ok := m.L.ActiveLock(t.B)
+		return ok && lk.CT == t.CT
+	})
 	ep := m.L.Epoch()
 	if m.does("verify") {
 		if err := phase4.VerifyTransition(m.L, ep, out, t, m.Held, m.Store); err != nil {
@@ -213,13 +212,16 @@ func (m *Member) Contribute(out wire.AuthOutput, t wire.Transition) (wire.Share,
 	return phase4.SignShare(m.S, m.SK, m.K, t.CT, p)
 }
 
-// syncer is a ledger replica that can catch up to the chain head on demand (the Besu
-// replica); the in-memory ledger applies every write at once and has nothing to catch up.
-type syncer interface{ Sync() error }
+// waiter is a ledger replica that applies blocks as they arrive (the Besu replica) and can
+// wait for a condition on its state; the in-memory ledger applies every write at once.
+type waiter interface{ WaitFor(cond func() bool) error }
 
-func (m *Member) catchUp() error {
-	if s, ok := m.L.(syncer); ok {
-		return s.Sync()
+func (m *Member) waitFor(cond func() bool) error {
+	if cond() {
+		return nil
+	}
+	if w, ok := m.L.(waiter); ok {
+		return w.WaitFor(cond)
 	}
 	return nil
 }

@@ -357,11 +357,12 @@ func TestSendBackKeepsFinalizedPayload(t *testing.T) {
 }
 
 // laggingReplica is a member's ledger replica that has not yet applied the newest lock: a
-// lock appears only after Sync, as on a Besu replica one block behind the executor.
+// lock appears only once the replica has applied the next block, which happens while a
+// caller waits on it (WaitFor), as on a Besu replica one block behind the executor.
 type laggingReplica struct {
 	ledger.Ledger
 	mu   sync.Mutex
-	seen map[wire.Digest]bool // C^T of locks applied by the last Sync
+	seen map[wire.Digest]bool // C^T of locks applied so far
 	nb   uint64
 }
 
@@ -375,19 +376,22 @@ func (r *laggingReplica) ActiveLock(b uint64) (ledger.Lock, bool) {
 	return lk, true
 }
 
-func (r *laggingReplica) Sync() error {
+func (r *laggingReplica) WaitFor(cond func() bool) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	for b := range r.nb {
+	for b := range r.nb { // the next block arrives
 		if lk, ok := r.Ledger.ActiveLock(b); ok {
 			r.seen[lk.CT] = true
 		}
+	}
+	r.mu.Unlock()
+	if !cond() {
+		return errors.New("laggingReplica: condition not reached")
 	}
 	return nil
 }
 
 // TestMemberCatchesUpBeforeContributing: a member whose replica has not yet applied the
-// executor's lock must catch up before checking the transition, not refuse its share
+// executor's lock must wait for it before checking the transition, not refuse its share
 // (plan §9.1 M8, finding 30: refusals left batches locked until the lock timeout).
 func TestMemberCatchesUpBeforeContributing(t *testing.T) {
 	if os.Getenv(besuEnv) != "" {

@@ -324,6 +324,15 @@ func (l *Ledger) Subscribe(f func(ledger.Finalized)) { l.Rep.Mem.Subscribe(f) }
 
 // Sync brings the replica up to the chain's current head, so reads see other processes'
 // writes (e.g. shares submitted by other members).
+// WaitFor waits, up to the ledger's timeout, until cond holds on this replica, re-checking
+// after every block the replica applies from its subscription. Unlike Sync it sends no query
+// to the node, so waiting costs the chain nothing.
+func (l *Ledger) WaitFor(cond func() bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), l.Timeout)
+	defer cancel()
+	return l.Rep.WaitUntil(ctx, cond)
+}
+
 func (l *Ledger) Sync() error {
 	ctx, cancel := context.WithTimeout(context.Background(), l.Timeout)
 	defer cancel()

@@ -795,12 +795,20 @@ The overnight queue (E2a, E2b, E3 with the code after findings 26–28) found tw
     executor asks for shares right after its lock is mined; a member whose replica had not yet
     applied that block refused with "transition does not verify". With fewer than t shares the
     batch stayed locked until the lock timeout and later requests on it were deferred: in 6 of
-    9 E3 runs, up to 50 % of the requests in a run were deferred. Members now catch up to the
-    chain head before checking a transition (and before reviewing a snapshot whose reference
-    block they have not applied), as the validator sidecars already did
-    (`TestMemberCatchesUpBeforeContributing`, which fails without the fix with the pilot's error).
-    All E1–E3 pilot runs before finding 30 are kept aside (`*.before-member-sync`) and every
-    experiment is rerun with one code version.
+    9 E3 runs, up to 50 % of the requests in a run were deferred. Members now wait until their
+    replica shows the executor's lock before checking a transition, and until it has applied
+    the snapshot's reference block before reviewing it (`TestMemberCatchesUpBeforeContributing`,
+    which fails without the fix with the pilot's error). All E1–E3 pilot runs before finding 30
+    are kept aside (`*.before-member-sync`).
+31. **The first fix for 30 loaded the chain and was itself a bias.** Catching up by querying the
+    node (`Sync`) on every share contribution added ≈ 240 queries per round; execution rose from
+    ≈ 7 s to 13–23 s per round, and the cost grew with the number of transitions, so it fell
+    harder on A-NoCoalesce. Members now wait on their own replica, which applies blocks from its
+    subscription and sends no query. The same lag made executors rebase on the stale state after
+    a version mismatch ("lock after rebase: version is not current", 21 batches in one run); an
+    executor now waits until its replica shows the newer version before rebasing. The E3 runs
+    with the query-based fix are kept aside (`pilot-e3.with-sync-queries`); every experiment is
+    rerun with one code version.
 
 E2b at n = 32 (32 member processes, 4 validators and 4 sidecars on one 8-core laptop) was
 overloaded: a 102 s eligibility scan and 1,648 of 2,471 submissions timing out. Points that

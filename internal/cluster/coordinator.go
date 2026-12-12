@@ -61,6 +61,9 @@ var ErrNotReady = errors.New("cluster: batch not ready")
 // reading what other members wrote, the coordinator brings it up to the chain's head.
 type syncer interface{ Sync() error }
 
+// waiter: see roles.Member; a replica that can wait for a condition on its own state.
+type waiter interface{ WaitFor(cond func() bool) error }
+
 // Coordinator is the round logic run by the round's coordinator C_{(r mod n)+1}, which is
 // also the round's executor. It holds its own member state and reaches every member,
 // itself included, through a Peer: the same code runs in one process or across processes.
@@ -334,6 +337,14 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 		}
 		var rej []phase4.Rejection
 		metrics.Rebases.Add(1)
+		// The chain holds a newer version than this replica built on: wait until the replica
+		// has applied it, or the rebase repeats the stale state (plan §9.1 M8, finding 31).
+		if w, ok := l.(waiter); ok {
+			_ = w.WaitFor(func() bool {
+				st, _, err := l.Batch(b)
+				return err == nil && st.V != t.V
+			})
+		}
 		t, items, rej, err = phase4.Rebase(l, res.Out.BAC, b, items, exec.Store)
 		res.Rejected = append(res.Rejected, rej...)
 		if err != nil || len(items) == 0 {
