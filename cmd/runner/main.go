@@ -50,13 +50,15 @@ func main() {
 }
 
 // stayAwake keeps a macOS host from idle sleep while the runner runs (a sleep freezes every
-// process mid-run; such a run is detected and repeated, but costs time). caffeinate -i holds
-// the assertion until the process given by -w exits. Closing the lid still sleeps the host.
+// process mid-run; such a run is detected and repeated, but costs time). caffeinate holds
+// the assertions until the process given by -w exits: -i against idle sleep, and -s against
+// system sleep on AC power, which -i alone does not stop once the host has dropped into the
+// sleep/dark-wake cycle (plan §9.1, finding 32). Closing the lid still sleeps the host.
 func stayAwake(ctx context.Context) error {
 	if runtime.GOOS != "darwin" {
 		return nil
 	}
-	return exec.CommandContext(ctx, "caffeinate", "-i", "-w", strconv.Itoa(os.Getpid())).Start()
+	return exec.CommandContext(ctx, "caffeinate", "-i", "-s", "-w", strconv.Itoa(os.Getpid())).Start()
 }
 
 // exitUsage is the exit status for a missing flag. Source: the Go flag package's status for a

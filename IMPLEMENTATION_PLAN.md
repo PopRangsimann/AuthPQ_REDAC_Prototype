@@ -839,7 +839,7 @@ large need the EC2 layout (D3); locally they are infeasible, not a result.
     `-i` does not stop maintenance sleep. 3 runs were caught by the sleep check and repeated. A
     benchmark in dark wake matched full wake (ML-DSA sign 0.30 ms, PartAdapt 0.59 ms), so runs that
     completed in dark wake are kept. Local runs now also hold `caffeinate -s` (no system sleep on
-    AC) for the whole queue.
+    AC) while it runs (`cmd/runner`); a queue of several experiments must hold it in between too.
 33. **Lost transactions stalled setup.** In every setup failure (5 runs) validator 1 logged "Node
     out of sync, disabling transaction handling": Besu empties its pool while it catches up, so
     transactions a client had already sent vanished, and the client's later nonces waited behind
