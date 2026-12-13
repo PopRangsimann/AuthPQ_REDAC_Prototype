@@ -91,6 +91,9 @@ func (x Experiment) Validate() error {
 			return fmt.Errorf("config: experiment: no source given for %q", k)
 		}
 	}
+	if x.Workload.OutstandingBatches > 0 && x.Sources["outstanding_batches"] == "" {
+		return errors.New(`config: experiment: no source given for "outstanding_batches"`)
+	}
 	switch {
 	case x.Env != EnvPilot && x.Env != EnvEC2:
 		return fmt.Errorf("config: env must be %q or %q", EnvPilot, EnvEC2)

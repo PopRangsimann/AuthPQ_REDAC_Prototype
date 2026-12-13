@@ -45,7 +45,8 @@
     "n_policies": 4,
     "n_requesters": 16,
     "skew": 0.8,
-    "rate": 16
+    "rate": 16,
+    "outstanding_batches": 4
   },
   "schemes": [
     "authpq"
@@ -158,6 +159,7 @@
     "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
     "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
     "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}",
-    "rate": "16 req/s: above the measured pilot saturation (≈ 6–7 req/s, pilot-calibrate 2026-12-12), so the queue never runs dry and every round can take exactly m requests; E2/E3 measure per round, not end to end"
+    "rate": "16 req/s: above the measured pilot saturation (≈ 6–7 req/s, pilot-calibrate 2026-12-12), so the queue never runs dry and every round can take exactly m requests; E2/E3 measure per round, not end to end; held back at the in-flight bound (outstanding_batches), so the backlog stays bounded",
+    "outstanding_batches": "4: a round takes m = B_max requests and the next m arrive while it runs, so 2·B_max in flight keep every round full; 4·B_max leaves room for the requests a round defers (two on one transaction) without a growing backlog. Unbounded, the backlog at 16 req/s grew by ≈ 10 per second and slowed every member's replica until rounds collapsed (plan §9.1, finding 42). The coordinator takes the oldest requests first, so each batch is still m consecutive draws of the same stream"
   }
 }

@@ -39,6 +39,14 @@ var (
 	Resubscribes    Counter // block subscriptions re-established after the node connection dropped
 	ApplyRetries    Counter // replica catch-ups asked again after a query was cut off or failed
 	SendReconnects  Counter // transaction sends cut off by a reconnection, kept as sent
+	// How a replica keeps up with the chain (plan §9.1, finding 42): its catch-ups, the blocks
+	// they covered, the time spent fetching (queries) and applying, and the summed lag of the
+	// head block behind the wall clock when each catch-up ended (mean lag = lag / catch-ups).
+	ReplicaCatchUps Counter
+	ReplicaBlocks   Counter
+	ReplicaFetchNs  Counter
+	ReplicaApplyNs  Counter
+	ReplicaLagNs    Counter
 )
 
 // Names of the operation counters in a Snapshot.
@@ -62,6 +70,11 @@ const (
 	OpResubscribe = "resubscribe"
 	OpApplyRetry  = "apply_retry"
 	OpSendReconn  = "send_reconnect"
+	OpRepCatchUps = "replica_catchups"
+	OpRepBlocks   = "replica_blocks"
+	OpRepFetchNs  = "replica_fetch_ns"
+	OpRepApplyNs  = "replica_apply_ns"
+	OpRepLagNs    = "replica_lag_ns"
 )
 
 // Traffic is one served method's messages.
@@ -92,6 +105,8 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpFinRetry: FinalizeRetries.Load(), OpCatchUp: CatchUpRetries.Load(), OpTxResend: TxResends.Load(),
 		OpUpdRetry: UpdateRetries.Load(), OpResubscribe: Resubscribes.Load(),
 		OpApplyRetry: ApplyRetries.Load(), OpSendReconn: SendReconnects.Load(),
+		OpRepCatchUps: ReplicaCatchUps.Load(), OpRepBlocks: ReplicaBlocks.Load(),
+		OpRepFetchNs: ReplicaFetchNs.Load(), OpRepApplyNs: ReplicaApplyNs.Load(), OpRepLagNs: ReplicaLagNs.Load(),
 	}}
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {

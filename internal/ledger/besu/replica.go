@@ -24,6 +24,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 )
 
 // Directory gives what the chain stores only by hash: each epoch's member accounts and the
@@ -139,8 +140,9 @@ type Replica struct {
 	headTime  time.Time
 	changed   chan struct{} // closed and replaced when processed advances
 	err       error
-	accounts  map[common.Address]uint64 // current epoch: account → member index k
-	shares    map[shareKey]error        // verification result of each submitted share
+	accounts  map[common.Address]uint64             // current epoch: account → member index k
+	shares    map[shareKey]error                    // verification result of each submitted share
+	waiting   map[common.Hash][]chan *types.Receipt // WaitReceipt callers, by transaction
 }
 
 // NewReplica builds a replica of the registry's state. It applies nothing until Run.
@@ -156,7 +158,8 @@ func NewReplica(ctx context.Context, r *Registry, s *pqch.Scheme, dir Directory)
 	}
 	clk := clock.NewManual(blockTime(h))
 	rep := &Replica{R: r, S: s, Dir: dir, clk: clk, changed: make(chan struct{}),
-		accounts: map[common.Address]uint64{}, shares: map[shareKey]error{}}
+		accounts: map[common.Address]uint64{}, shares: map[shareKey]error{},
+		waiting: map[common.Hash][]chan *types.Receipt{}}
 	rep.Mem = memory.New(clk, replicaVerifier{s}, s, timeout)
 	if r.DeployBlock > 0 {
 		rep.processed = r.DeployBlock - 1
@@ -272,6 +275,7 @@ func (rep *Replica) applyTo(ctx context.Context, head *types.Header) error {
 	if to < from {
 		return nil
 	}
+	fetchStart := time.Now()
 	logs, err := rep.R.Client.FilterLogs(ctx, ethereum.FilterQuery{
 		FromBlock: new(big.Int).SetUint64(from), ToBlock: new(big.Int).SetUint64(to), Addresses: []common.Address{rep.R.Addr}})
 	if err != nil {
@@ -292,6 +296,27 @@ func (rep *Replica) applyTo(ctx context.Context, head *types.Header) error {
 			times[lg.BlockNumber] = blockTime(h)
 		}
 	}
+	// The receipts of the new blocks, one query per block, when a caller waits for one: each
+	// waiter asking the node itself after every block put ≈ 40 queries per block (a
+	// coordinator's finalizations) in front of these reads on the same connection, and the
+	// replica fell more than 10 blocks behind (plan §9.1, finding 42).
+	var rcpts map[common.Hash]*types.Receipt
+	rep.mu.Lock()
+	wait := len(rep.waiting) > 0
+	rep.mu.Unlock()
+	if wait {
+		rcpts = map[common.Hash]*types.Receipt{}
+		for n := from; n <= to; n++ {
+			rs, err := rep.R.Client.BlockReceipts(ctx, gethrpc.BlockNumberOrHashWithNumber(gethrpc.BlockNumber(n)))
+			if err != nil {
+				return err
+			}
+			for _, rc := range rs {
+				rcpts[rc.TxHash] = rc
+			}
+		}
+	}
+	applyStart := time.Now()
 	var block uint64
 	for _, lg := range logs {
 		if lg.BlockNumber != block {
@@ -306,6 +331,18 @@ func (rep *Replica) applyTo(ctx context.Context, head *types.Header) error {
 	rep.mu.Lock()
 	rep.processed = to
 	rep.headTime = blockTime(head)
+	now := time.Now()
+	metrics.ReplicaCatchUps.Add(1)
+	metrics.ReplicaBlocks.Add(to - from + 1)
+	metrics.ReplicaFetchNs.Add(uint64(applyStart.Sub(fetchStart)))
+	metrics.ReplicaApplyNs.Add(uint64(now.Sub(applyStart)))
+	metrics.ReplicaLagNs.Add(uint64(max(now.Sub(blockTime(head)), 0)))
+	for h, rc := range rcpts {
+		for _, ch := range rep.waiting[h] {
+			ch <- rc // buffered: one receipt per registration
+		}
+		delete(rep.waiting, h)
+	}
 	close(rep.changed)
 	rep.changed = make(chan struct{})
 	rep.mu.Unlock()
@@ -544,30 +581,57 @@ func (rep *Replica) applyUpdate(b uint64, f map[string]any) error {
 	return rep.Mem.Notify(ev)
 }
 
-// WaitReceipt returns a transaction's receipt, asking for it again after every block the
-// replica applies instead of on a fixed poll (bind.WaitMined polls once a second, which with
-// 1 s blocks adds about half a block to every write; plan §9.1 M8). The replica must be
-// running (Run).
+// WaitReceipt returns a transaction's receipt once the replica has applied the block that
+// includes it. The caller registers first and asks the node once (the transaction may already
+// be mined); after that, applyTo hands it the receipt from its one query per block, so the
+// number of waiters adds no queries (plan §9.1, finding 42; bind.WaitMined polls once a
+// second, which with 1 s blocks adds about half a block to every write, M8). The replica must
+// be running (Run).
 func (rep *Replica) WaitReceipt(ctx context.Context, h common.Hash) (*types.Receipt, error) {
+	got := make(chan *types.Receipt, 1)
+	rep.mu.Lock()
+	rep.waiting[h] = append(rep.waiting[h], got)
+	rep.mu.Unlock()
+	defer rep.unwait(h, got)
+	rc, err := rep.R.Client.TransactionReceipt(ctx, h)
+	if err == nil {
+		return rc, nil
+	}
+	if !errors.Is(err, ethereum.NotFound) && !Reconnected(err) { // a cut-off query: wait instead
+		return nil, err
+	}
 	for {
 		rep.mu.Lock()
-		ch, err := rep.changed, rep.err // taken before the query, so no block is missed
+		ch, err := rep.changed, rep.err
 		rep.mu.Unlock()
 		if err != nil {
 			return nil, err
 		}
-		rc, err := rep.R.Client.TransactionReceipt(ctx, h)
-		if err == nil {
-			return rc, nil
-		}
-		if !errors.Is(err, ethereum.NotFound) && !Reconnected(err) { // a cut-off query is asked again
-			return nil, err
-		}
 		select {
+		case rc := <-got:
+			return rc, nil
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-ch:
+		case <-ch: // a failure closes it too
 		}
+	}
+}
+
+// unwait removes a WaitReceipt registration that ended before its receipt was handed over.
+func (rep *Replica) unwait(h common.Hash, got chan *types.Receipt) {
+	rep.mu.Lock()
+	defer rep.mu.Unlock()
+	ws := rep.waiting[h]
+	for i, ch := range ws {
+		if ch == got {
+			ws = append(ws[:i], ws[i+1:]...)
+			break
+		}
+	}
+	if len(ws) == 0 {
+		delete(rep.waiting, h)
+	} else {
+		rep.waiting[h] = ws
 	}
 }
 

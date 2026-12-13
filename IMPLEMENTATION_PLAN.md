@@ -965,6 +965,39 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     5.47 and 5.33 req/s; finalization 3–8.5 s per round except one round at 12.4 s; 9 late
     receipts in all against ≈ 40 per round before. The separate-program tests pass. The E3
     runs on `bada194` were set aside and E3 restarted from scratch.
+42. **An unbounded backlog made E2/E3 runs collapse at random.** On `99e07e9` the same point
+    (AuthPQ-REDAC, s = 0.8) failed again in the queue (0 of the window's requests finalized,
+    156 late receipts), and one of two standalone repeats failed the same way while the other
+    was normal. In the failing runs every member's replica fell behind, not only the
+    coordinator's: reviews took 19–36 s and finalizations 15–26 s. New per-process counters
+    (`replica_catchups`, `replica_blocks`, `replica_fetch_ns`, `replica_apply_ns`,
+    `replica_lag_ns`) showed a member's replica spending ≈ 36 s fetching and ≈ 55 s applying
+    blocks in a 180 s window while the process used only ≈ 14.5 s of CPU: applying waits on the
+    member's own work, and the replica had little margin. E2 and E3 offered 16 req/s to keep
+    every batch full, so the backlog grew by ≈ 10 per second to ≈ 3 000; the coordinator's
+    eligibility pass and the members' reviews grew with it, the replicas fell behind, rounds
+    slowed, and the backlog grew faster: a feedback loop that a little extra load tipped over.
+    Fixes, the first for every scheme alike:
+    - **Receipts from one query per block.** A writer waiting for its receipt registers with the
+      replica and asks the node once; the replica fetches each new block's receipts in one
+      query and hands them over (before, every waiter asked again after every block: ≈ 40
+      queries per block for a coordinator).
+    - **An in-flight bound for E2 and E3** (`outstanding_batches` = 4: at most 4·B_max requests
+      sent and not yet finalized or refused; sending pauses at the bound, a request held back is
+      signed when it is sent, and the supply ends with the window). Requests then count in the
+      window by their send time and their latency starts there. The coordinator takes the
+      oldest requests first (`Select`), so each batch is still m consecutive draws of the same
+      Zipf stream: what E2 and E3 measure per round is unchanged, rounds stay full, and the
+      backlog stays near 4·B_max. E1 keeps the open loop: it measures the backlog. The bound
+      also keeps the baselines below the timeouts that finding 40 had to correct for.
+    Checks: at the failing point with the bound (R = 2), AuthPQ-REDAC 6.04 and 6.39 req/s,
+    every round full (m = 64), at most 281 waiting, finalization 3.6–6.4 s, no late receipts;
+    B-Liu finalized every request without an error. A new live test drives the separate
+    programs at 40 req/s with the bound: the peak in flight equals the bound, sending is held
+    back and every request sent in the window is finalized (`TestHarnessBound`). **For review:**
+    the bound changes how E2 and E3 offer load (their figures are per round and per request,
+    so their quantities are unchanged); it is stated with its source in the experiment files.
+    The E3 runs on `99e07e9` were set aside and the queue restarted from scratch.
 
 ---
 

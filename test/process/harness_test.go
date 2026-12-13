@@ -1,11 +1,14 @@
 package process
 
 import (
+	"cmp"
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -68,4 +71,86 @@ func TestHarnessRun(t *testing.T) {
 	if adapts == 0 {
 		t.Fatal("no PQCH share computed in the window")
 	}
+}
+
+// TestHarnessBound drives the separate programs well above their capacity with the in-flight
+// bound of E2/E3 (finding 42): at no time may more than k·B_max requests be sent and not yet
+// finalized, sending must end with the window, and every request sent in the window must still
+// be finalized in the drain.
+func TestHarnessBound(t *testing.T) {
+	d := startDeployment(t, polFile)
+	const k = 1
+	w := workload.Params{NBatches: 4, NTxPerBatch: 8, PayloadBytes: 64, NPolicies: 1, NRequesters: 2,
+		Skew: 0.8, Rate: 40, OutstandingBatches: k}
+	out := t.TempDir()
+	r := harness.Run{Env: d.e, KeyDir: d.keys, W: w, Seed: 1, Warmup: 3 * time.Second,
+		Window: 12 * time.Second, Drain: 90 * time.Second, Out: out}
+	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+	defer cancel()
+	sum, err := r.Execute(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("summary: %+v", sum)
+	if sum.Scheduled == 0 || sum.Finalized != sum.Scheduled || sum.Refused != 0 {
+		t.Fatalf("summary %+v: every request sent in the window should be finalized", sum)
+	}
+	f, err := os.Open(filepath.Join(out, "requests.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(f).ReadAll()
+	f.Close()
+	if err != nil || len(rows) < 2 {
+		t.Fatalf("requests.csv: %v", err)
+	}
+	col := map[string]int{}
+	for i, h := range rows[0] {
+		col[h] = i
+	}
+	bound := k * d.e.Cfg.BMax
+	type edge struct {
+		at    int64
+		delta int
+	}
+	var edges []edge
+	sent := 0
+	for _, row := range rows[1:] {
+		s, fin := row[col["sent_ns"]], row[col["finalized_ns"]]
+		if s == "" {
+			continue // the supply ended with the window
+		}
+		sent++
+		var at, end int64
+		fmt.Sscan(s, &at)
+		if time.Duration(at) >= r.Warmup+r.Window {
+			t.Fatalf("request sent at %v, after the window", time.Duration(at))
+		}
+		edges = append(edges, edge{at, +1})
+		if fin != "" {
+			fmt.Sscan(fin, &end)
+			edges = append(edges, edge{end, -1})
+		}
+	}
+	slices.SortFunc(edges, func(a, b edge) int { // a release before a send at the same instant
+		if a.at != b.at {
+			return cmp.Compare(a.at, b.at)
+		}
+		return cmp.Compare(a.delta, b.delta)
+	})
+	inFlight, peak := 0, 0
+	for _, e := range edges {
+		inFlight += e.delta
+		peak = max(peak, inFlight)
+	}
+	if peak > bound {
+		t.Fatalf("%d requests in flight at once; the bound is %d", peak, bound)
+	}
+	if peak < bound {
+		t.Fatalf("peak %d in flight below the bound %d: the run did not reach it, the test shows nothing", peak, bound)
+	}
+	if offered := int(w.Rate * (r.Warmup + r.Window).Seconds()); sent >= offered {
+		t.Fatalf("%d sent of ≈ %d offered: the bound held nothing back", sent, offered)
+	}
+	t.Logf("peak in flight %d (bound %d), %d sent", peak, bound, sent)
 }

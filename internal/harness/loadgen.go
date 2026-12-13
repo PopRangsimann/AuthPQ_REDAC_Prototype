@@ -78,6 +78,8 @@ type record struct {
 	resubmitting bool          // a new attempt is being built
 	resubmits    int           // attempts after the first (stale requests sent again)
 	done         bool          // finalized
+	open         bool          // sent and not yet finalized or refused (the in-flight bound)
+	sentOK       bool          // the first attempt was sent
 	sent         time.Duration // first attempt
 	validated    time.Duration // first successful validation
 	final        time.Duration
@@ -143,6 +145,17 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 	t0 := time.Now()
 	var attempts sync.WaitGroup
 	closed := false
+	// The in-flight bound (0: open loop). settle releases a request's place, with mu held.
+	bound := r.W.OutstandingBatches * r.Env.Cfg.BMax
+	inFlight := 0
+	freed := sync.NewCond(&mu)
+	settle := func(x *record) {
+		if x.open {
+			x.open = false
+			inFlight--
+			freed.Broadcast()
+		}
+	}
 
 	// submit sends attempt sr of request i to the VPS. A request is stale once another
 	// request's finalization changed its TID after the VPS validated it (the freshness gate
@@ -162,6 +175,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 			x.resubmitting = false
 			if err != nil {
 				x.err = err.Error()
+				settle(x)
 				return
 			}
 			x.resubmits++
@@ -182,6 +196,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 			}
 			if err != nil {
 				x.err = err.Error()
+				settle(x)
 				return
 			}
 			if x.validated == 0 {
@@ -204,6 +219,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 			tid := f.TIDs[k]
 			if i, ok := byRID[tu.RID]; ok && !recs[i].done {
 				recs[i].done, recs[i].final = true, now
+				settle(&recs[i])
 			}
 			lastFinal[tid] = max(lastFinal[tid], f.VNew)
 			for _, j := range byTID[tid] {
@@ -256,17 +272,42 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 		}()
 	}
 
+	supplyEnd := r.Warmup + r.Window
+	if bound > 0 { // wake a sender waiting at the bound when the supply ends
+		go func() {
+			time.Sleep(time.Until(t0.Add(supplyEnd)))
+			mu.Lock()
+			freed.Broadcast()
+			mu.Unlock()
+		}()
+	}
 	for i, a := range sched {
 		time.Sleep(time.Until(t0.Add(a.At)))
 		b := <-ready[i]
 		mu.Lock()
+		if bound > 0 {
+			for inFlight >= bound && time.Since(t0) < supplyEnd {
+				freed.Wait()
+			}
+			if time.Since(t0) >= supplyEnd { // the bounded supply ends with the window
+				mu.Unlock()
+				break
+			}
+			if b.err == nil && time.Since(t0) > a.At { // held at the bound: signed again, now
+				rq := rqs[a.Requester]
+				b.sr, b.err = phase2.BuildRequest(rq.id, rq.sk, recs[i].tid, opRedact, b.content,
+					c.L.Epoch().E, time.Now(), rand.Reader)
+			}
+		}
 		x := &recs[i]
-		x.sent = time.Since(t0)
+		x.sent, x.sentOK = time.Since(t0), true
 		if b.err != nil {
 			x.err = b.err.Error()
 		} else {
 			x.content = b.content
 			byTID[x.tid] = append(byTID[x.tid], i)
+			x.open = true
+			inFlight++
 			submit(i, b.sr)
 		}
 		mu.Unlock()
@@ -282,7 +323,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 		mu.Lock()
 		missing := 0
 		for i := range recs {
-			if x := recs[i]; x.err == "" && !x.done && inWindow(x.a, r) {
+			if x := recs[i]; x.err == "" && !x.done && r.counted(&x) {
 				missing++
 			}
 		}
@@ -336,6 +377,24 @@ func afterBlock(ctx context.Context, c *node.Client) <-chan struct{} {
 }
 
 func inWindow(a workload.Arrival, r Run) bool { return a.At >= r.Warmup && a.At < r.Warmup+r.Window }
+
+// counted reports whether a request belongs to the measurement window: by its scheduled time
+// in the open loop, by its send time under the in-flight bound (which holds requests back).
+func (r Run) counted(x *record) bool {
+	if r.W.OutstandingBatches > 0 {
+		return x.sentOK && x.sent >= r.Warmup && x.sent < r.Warmup+r.Window
+	}
+	return inWindow(x.a, r)
+}
+
+// origin is where a request's latency starts: its scheduled time in the open loop, its send
+// time under the in-flight bound.
+func (r Run) origin(x *record) time.Duration {
+	if r.W.OutstandingBatches > 0 {
+		return x.sent
+	}
+	return x.a.At
+}
 
 type requester struct {
 	id   string
@@ -435,11 +494,13 @@ func summarize(recs []record, r Run, setup time.Duration) Summary {
 	var lat, lag []time.Duration
 	finalizedInWindow := 0
 	for _, x := range recs {
-		lag = append(lag, x.sent-x.a.At)
+		if x.sentOK && r.W.OutstandingBatches == 0 { // the sender's lag behind the open-loop schedule
+			lag = append(lag, x.sent-x.a.At)
+		}
 		if x.done && x.final >= r.Warmup && x.final < r.Warmup+r.Window {
 			finalizedInWindow++
 		}
-		if !inWindow(x.a, r) {
+		if !r.counted(&x) {
 			continue
 		}
 		s.Scheduled++
@@ -449,7 +510,7 @@ func summarize(recs []record, r Run, setup time.Duration) Summary {
 		switch {
 		case x.done:
 			s.Finalized++
-			lat = append(lat, x.final-x.a.At)
+			lat = append(lat, x.final-r.origin(&x))
 		case x.err != "":
 			s.Refused++
 		}
@@ -508,7 +569,7 @@ func writeRecords(path string, recs []record, r Run) error {
 		}
 		_ = w.Write([]string{strconv.Itoa(x.a.I), ns(x.a.At), ns(x.sent), ns(x.validated), ns(x.final),
 			strconv.Itoa(x.a.B), strconv.Itoa(x.a.Pos), strconv.Itoa(x.a.Requester),
-			strconv.FormatBool(inWindow(x.a, r)), strconv.Itoa(x.resubmits), outcome, x.err})
+			strconv.FormatBool(r.counted(&x)), strconv.Itoa(x.resubmits), outcome, x.err})
 	}
 	w.Flush()
 	return errors.Join(w.Error(), f.Close())

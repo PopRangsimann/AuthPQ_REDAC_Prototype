@@ -18,6 +18,11 @@ type Params struct {
 	NRequesters  int     `json:"n_requesters"`   // registered requesters
 	Skew         float64 `json:"skew"`           // Zipf skew s over batches (0 = uniform)
 	Rate         float64 `json:"rate"`           // λ, requests per second (open loop)
+	// OutstandingBatches k > 0 bounds the requests in flight (sent, not yet finalized or
+	// refused) to k·B_max: sending pauses at the bound and the supply ends with the window.
+	// 0 is the open loop. Used where a run must saturate without an ever-growing backlog
+	// (E2, E3; plan §9.1, finding 42).
+	OutstandingBatches int `json:"outstanding_batches,omitempty"`
 }
 
 // Validate checks the parameters are usable.
@@ -25,8 +30,8 @@ func (p Params) Validate() error {
 	if p.NBatches < 1 || p.NTxPerBatch < 1 || p.PayloadBytes < 1 || p.NPolicies < 1 || p.NRequesters < 1 {
 		return errors.New("workload: counts and sizes must be positive")
 	}
-	if p.Skew < 0 || p.Rate <= 0 {
-		return errors.New("workload: need skew ≥ 0 and rate > 0")
+	if p.Skew < 0 || p.Rate <= 0 || p.OutstandingBatches < 0 {
+		return errors.New("workload: need skew ≥ 0, rate > 0 and outstanding_batches ≥ 0")
 	}
 	return nil
 }
