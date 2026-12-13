@@ -916,6 +916,39 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     again and catches up on the missed blocks (counted as `resubscribe`), and a receipt query
     or gas estimate cut off by a reconnection is asked again. The two E3 runs made before the
     fix were discarded and the pilots restarted on the fixed code.
+40. **Finding 39's fix covered only the subscription.** On the restarted queue (commit
+    `e6009d8`) the B-Liu run at s = 0.4 again saturated the chain (ledger writes hitting the 60 s
+    timeout), the websocket dropped, and the replica's catch-up query (its log fetch for the
+    next block) failed with the cut-off; the replica treated that as fatal and member 5 exited.
+    Fixed on all schemes alike, with a new live test that cuts every member's connection before
+    and during a round (`TestRoundSurvivesDroppedConnection`: fails on the old code, passes
+    on the new):
+    - a replica's catch-up answers every query before it applies any event, so a failed
+      catch-up changes nothing and is asked again at the next block (counted as
+      `apply_retry`); only an event the replica cannot apply is fatal;
+    - a transaction send that gets no answer from the node (a cut connection) is sent once
+      more and kept as sent, and the resend logic of finding 33 settles it (counted as
+      `send_reconnect`); before, the request failed although the transaction might be mined;
+    - the calldata recorded per ledger write is the packed call itself, not a query that a
+      dropped connection could turn into zero;
+    - E3's table divides a baseline's CPU and crypto operations by every request that reached
+      its ledger write in the window, mined or timed out (gas, as before, by mined writes only),
+      and reports the timed-out count; dividing by mined requests only had charged the work of
+      timed-out ones to the others.
+    The first run of the restarted queue (AuthPQ-REDAC, s = 0, 2.49 req/s against 5.33 on
+    `731c83b`) also started slowly: its first four rounds took 19–33 s to finalize, with
+    receipts reaching the coordinators' replicas more than 10 blocks late while the chain itself
+    was on time. No dropped connection was recorded in that run and the cause is not
+    established; the new counters will show whether it recurs. All E3 runs on `e6009d8` were
+    set aside and E3 restarted from scratch.
+    The functional baseline sweep test failed once in four on B-Xue, its first run after a chain
+    reset: an entry node following a validator still behind refused a request for a
+    transaction it had not seen yet ("unknown entry"), 5 s into a 2 s-warmup run. A debug run
+    showed the cause in the chain log: after a 5 s round change, validator 4 imported the
+    anchoring block more than 5 s after the other three, so member 4 (which follows it) refused
+    approvals meanwhile (finding 36's lag). The test's warmup is now 10 s and only requests in
+    the window must succeed. No pilot run (20 s warmup) has refused a request for this reason;
+    the VPS of AuthPQ-REDAC would refuse it the same way.
 
 ---
 

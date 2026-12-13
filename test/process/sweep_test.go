@@ -111,8 +111,12 @@ func TestSweepBaselines(t *testing.T) {
 		"points", "n_batches", "n_tx_per_batch", "payload_bytes", "n_policies", "n_requesters", "skew", "rate"} {
 		src[k] = "functional test value, not a measurement"
 	}
+	// A 10 s warmup: on a chain just started, a validator can be several seconds behind (QBFT
+	// round changes in the first blocks), and a node following it refuses a request or an
+	// approval for a transaction it has not seen yet ("unknown entry"); with 2 s this reached
+	// into the window in one run of four. The pilots use 20 s (plan §9.1, finding 40).
 	x := config.Experiment{Name: "sweep-baselines", Env: config.EnvPilot, Seed: 1, Repeats: 1,
-		Warmup: config.Duration(2 * time.Second), Window: config.Duration(6 * time.Second),
+		Warmup: config.Duration(10 * time.Second), Window: config.Duration(6 * time.Second),
 		Drain: config.Duration(90 * time.Second), Protocol: p,
 		Workload: workload.Params{NBatches: 4, NTxPerBatch: 8, PayloadBytes: 64, NPolicies: 2, NRequesters: 2, Skew: 0.8, Rate: 1},
 		Schemes:  []string{config.SchemeBLi, config.SchemeBLiu, config.SchemeBXue},
@@ -152,12 +156,18 @@ func TestSweepBaselines(t *testing.T) {
 		for _, l := range strings.Split(strings.TrimSpace(string(lines)), "\n") {
 			var r struct {
 				Report struct {
-					Scheme string `json:"scheme"`
-					Err    string `json:"error"`
+					Scheme string    `json:"scheme"`
+					Start  time.Time `json:"start"`
+					Err    string    `json:"error"`
 				} `json:"report"`
 			}
-			if json.Unmarshal([]byte(l), &r) != nil || r.Report.Scheme != task.Scheme || r.Report.Err != "" {
+			if json.Unmarshal([]byte(l), &r) != nil || r.Report.Scheme != task.Scheme {
 				t.Errorf("%s: report %s", task.Dir(), l)
+			}
+			// Requests in the warmup may meet a validator still behind after the chain's first
+			// round changes (finding 36); those in the window must all succeed.
+			if r.Report.Err != "" && !r.Report.Start.Before(rec.Summary.WindowStart) {
+				t.Errorf("%s: report in the window %s", task.Dir(), l)
 			}
 			n++
 		}

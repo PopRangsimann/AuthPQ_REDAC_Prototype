@@ -460,16 +460,21 @@ def e3(exp: Path):
                     continue
                 c = counters(r)
                 updates = c["txs"].get("updateBatch", 0) + c["txs"].get("updateTx", 0)
+                # Ledger counters count mined writes only, as `ended` does; CPU and the crypto
+                # operations are spent by every request that reached its update, mined or not
+                # (a saturated chain times some out), so they are divided by those requests.
+                worked = len([q for q in r["breqs"] if in_window(q, r, "end") and q.get("adapt_ns")]) or ended
                 per.append(dict(
                     adapt_per_k=1000 * updates / ended, expected_per_k=float("nan"), omega_over_m=float("nan"),
                     deferred=0, gas_per=sum(c["gas"].values()) / ended, gas_lock=0.0, gas_shares=0.0,
                     gas_finalize=0.0, txs_per=sum(c["txs"].values()) / ended,
                     calldata_per=sum(c["calldata"].values()) / ended,
-                    merkle_per=c["ops"]["merkle_node_hash"] / ended,
-                    partadapt_per=c["ops"]["pqch_partadapt"] / ended,
-                    verifyshare_per=c["ops"]["pqch_verifyshare"] / ended,
-                    combine_per=c["ops"]["pqch_combine"] / ended,
-                    cpu_per=c["cpu_s"] / ended, rounds=0, executed=len(bq)))
+                    merkle_per=c["ops"]["merkle_node_hash"] / worked,
+                    partadapt_per=c["ops"]["pqch_partadapt"] / worked,
+                    verifyshare_per=c["ops"]["pqch_verifyshare"] / worked,
+                    combine_per=c["ops"]["pqch_combine"] / worked,
+                    cpu_per=c["cpu_s"] / worked, rounds=0, executed=len(bq),
+                    timed_out=worked - ended))
                 continue
             wr = [q for q in window_rounds(r) if q["executed"] > 0]
             executed = sum(q["executed"] for q in wr)
@@ -499,7 +504,7 @@ def e3(exp: Path):
                 verifyshare_per=c["ops"]["pqch_verifyshare"] / ended if ended else float("nan"),
                 combine_per=c["ops"]["pqch_combine"] / ended if ended else float("nan"),
                 cpu_per=c["cpu_s"] / ended if ended else float("nan"),
-                rounds=len(wr), executed=executed))
+                rounds=len(wr), executed=executed, timed_out=0))
         if not per:
             continue
         row = dict(point=pt, scheme=sc, skew=float(rs[0]["wl"]["skew"]), n_batches=rs[0]["wl"]["n_batches"],
@@ -541,7 +546,7 @@ def e3(exp: Path):
     save(fig, d, "fig_coalescing")
     keys = ["adapt_per_k", "expected_per_k", "omega_over_m", "deferred", "gas_per", "gas_lock", "gas_shares",
             "gas_finalize", "txs_per", "calldata_per", "merkle_per", "partadapt_per", "verifyshare_per",
-            "combine_per", "cpu_per"]
+            "combine_per", "cpu_per", "timed_out"]
     cols = ["point", "scheme", "skew", "n_batches", "repeats", "rounds_min", "executed_min"]
     for k in keys:
         cols += [k, k + "_ci"]

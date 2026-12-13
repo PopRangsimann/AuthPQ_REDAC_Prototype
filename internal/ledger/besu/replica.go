@@ -174,8 +174,10 @@ func (rep *Replica) Run(ctx context.Context) error {
 		return rep.fail(fmt.Errorf("besu: replica cannot follow new blocks: %w", err))
 	}
 	if err := rep.Sync(ctx); err != nil { // catch up to the current head
-		sub.Unsubscribe()
-		return rep.fail(err)
+		if !rep.transient(ctx, err) {
+			sub.Unsubscribe()
+			return rep.fail(err)
+		}
 	}
 	for {
 		select {
@@ -193,11 +195,25 @@ func (rep *Replica) Run(ctx context.Context) error {
 				return rep.fail(err)
 			}
 		case h := <-heads:
-			if err := rep.applyTo(ctx, h); err != nil {
+			if err := rep.applyTo(ctx, h); err != nil && !rep.transient(ctx, err) {
+				sub.Unsubscribe()
 				return rep.fail(err)
 			}
 		}
 	}
+}
+
+// transient reports whether a failed catch-up can be asked again: a query cut off by a
+// reconnection or failed by a saturated node (finding 40). applyTo applies nothing unless every
+// query succeeded, so the next head catches up from the same block. Only a divergence (an event
+// the replica cannot apply) is fatal, and a cancelled context ends the replica.
+func (rep *Replica) transient(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, ErrDiverged) || rep.Err() != nil {
+		return false
+	}
+	metrics.ApplyRetries.Add(1)
+	log.Printf("besu: replica catch-up failed (%v); asking again at the next block", err)
+	return true
 }
 
 // resubscribe subscribes to new heads again and catches up, retrying once per block period
@@ -261,18 +277,26 @@ func (rep *Replica) applyTo(ctx context.Context, head *types.Header) error {
 	if err != nil {
 		return err
 	}
-	var block uint64
+	// Every query is answered before any event is applied: a query that fails leaves the
+	// replica where it was, so the catch-up can be asked again (finding 40).
+	times := map[uint64]time.Time{}
 	for _, lg := range logs {
 		if lg.Removed {
 			return fmt.Errorf("%w: log removed by a reorganisation (QBFT has none)", ErrDiverged)
 		}
-		if lg.BlockNumber != block {
-			block = lg.BlockNumber
-			h, err := rep.R.Client.HeaderByNumber(ctx, new(big.Int).SetUint64(block))
+		if _, ok := times[lg.BlockNumber]; !ok {
+			h, err := rep.R.Client.HeaderByNumber(ctx, new(big.Int).SetUint64(lg.BlockNumber))
 			if err != nil {
 				return err
 			}
-			rep.advanceClock(blockTime(h))
+			times[lg.BlockNumber] = blockTime(h)
+		}
+	}
+	var block uint64
+	for _, lg := range logs {
+		if lg.BlockNumber != block {
+			block = lg.BlockNumber
+			rep.advanceClock(times[block])
 		}
 		if err := rep.apply(lg); err != nil {
 			return fmt.Errorf("%w: block %d log %d: %v", ErrDiverged, lg.BlockNumber, lg.Index, err)

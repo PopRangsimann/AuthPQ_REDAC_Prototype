@@ -37,6 +37,8 @@ var (
 	TxResends       Counter // transactions accepted again after the node had dropped them
 	UpdateRetries   Counter // baseline updates submitted again after a failure not due to the ledger's state
 	Resubscribes    Counter // block subscriptions re-established after the node connection dropped
+	ApplyRetries    Counter // replica catch-ups asked again after a query was cut off or failed
+	SendReconnects  Counter // transaction sends cut off by a reconnection, kept as sent
 )
 
 // Names of the operation counters in a Snapshot.
@@ -58,6 +60,8 @@ const (
 	OpTxResend    = "tx_resend"
 	OpUpdRetry    = "update_retry"
 	OpResubscribe = "resubscribe"
+	OpApplyRetry  = "apply_retry"
+	OpSendReconn  = "send_reconnect"
 )
 
 // Traffic is one served method's messages.
@@ -87,6 +91,7 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(),
 		OpFinRetry: FinalizeRetries.Load(), OpCatchUp: CatchUpRetries.Load(), OpTxResend: TxResends.Load(),
 		OpUpdRetry: UpdateRetries.Load(), OpResubscribe: Resubscribes.Load(),
+		OpApplyRetry: ApplyRetries.Load(), OpSendReconn: SendReconnects.Load(),
 	}}
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {

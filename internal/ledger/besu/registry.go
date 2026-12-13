@@ -25,6 +25,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
+	gethrpc "github.com/ethereum/go-ethereum/rpc"
 )
 
 // Registry is a deployed BatchRegistry.
@@ -225,7 +226,21 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 	o := opts(ctx, key, r.ChainID)
 	o.Nonce = new(big.Int).SetUint64(s.next)
 	o.GasLimit = gas
+	o.NoSend = true // signed here, sent below: a send cut off by a reconnection is kept
 	tx, err := r.C.RawTransact(o, input)
+	if err != nil {
+		return nil, fmt.Errorf("sign (nonce %d): %w", s.next, err)
+	}
+	err = r.Client.SendTransaction(ctx, tx)
+	if err != nil && ctx.Err() == nil && !answered(err) {
+		// The send was cut off (a dropped or re-established connection, finding 40) without
+		// an answer from the node: it may or may not hold the transaction. It is sent once more;
+		// whatever that answers ("already known" included), the transaction is kept as sent:
+		// waitResending sends it again if it is not mined, and its receipt settles the outcome.
+		metrics.SendReconnects.Add(1)
+		_ = r.Client.SendTransaction(ctx, tx)
+		err = nil
+	}
 	if err != nil {
 		s.known = false // re-read the nonce from the node next time
 		return nil, fmt.Errorf("send (nonce %d, %d bytes): %w", s.next, len(input), r.decodeRevert(err))
@@ -352,6 +367,13 @@ func (r *Registry) Call(ctx context.Context, method string, args ...any) ([]any,
 	var out []any
 	err := r.C.Call(&bind.CallOpts{Context: ctx}, &out, method, args...)
 	return out, r.decodeRevert(err)
+}
+
+// answered reports whether err is the node's own answer (a JSON-RPC error: the transaction was
+// refused) rather than a call that got no answer.
+func answered(err error) bool {
+	var re gethrpc.Error
+	return errors.As(err, &re)
 }
 
 // Reconnected reports a call cut off because the client's websocket connection was re-established

@@ -129,11 +129,13 @@ func (l *Ledger) sendCtx(ctx context.Context, method string, args ...any) error 
 	if err := l.Rep.WaitBlock(ctx, rc.BlockNumber.Uint64()); err != nil {
 		return fmt.Errorf("besu %s: replica: %w", method, err)
 	}
-	tx, _, err := l.R.Client.TransactionByHash(ctx, rc.TxHash)
-	calldata := 0
-	if err == nil {
-		calldata = len(tx.Data())
+	// The calldata is the packed call itself: no query, so a node that is briefly unreachable
+	// cannot make it read as zero.
+	input, err := l.R.ABI.Pack(method, args...)
+	if err != nil {
+		return fmt.Errorf("besu %s: %w", method, err)
 	}
+	calldata := len(input)
 	l.mu.Lock()
 	s := l.stats[method]
 	s.Txs++
