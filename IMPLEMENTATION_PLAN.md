@@ -511,7 +511,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
-| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: calibration done 2026-12-12 (saturation ≈ 6–7 req/s on the M2); E1–E3 pilots next |
+| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E1–E3 pilots complete 2026-12-13 on `781b040` (§9.1, findings 32–35); fixes for 33–34, then a clean rerun |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
 | M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
@@ -813,6 +813,48 @@ The overnight queue (E2a, E2b, E3 with the code after findings 26–28) found tw
 E2b at n = 32 (32 member processes, 4 validators and 4 sidecars on one 8-core laptop) was
 overloaded: a 102 s eligibility scan and 1,648 of 2,471 submissions timing out. Points that
 large need the EC2 layout (D3); locally they are infeasible, not a result.
+
+**Pilot results, code `781b040`, 2026-12-13** (all runs complete after repeats: E1 36/36, E2a
+18/18, E2b 5/5, E3 10/10; R = 2 for E1, R = 1 otherwise; figures and tables in
+`results/pilot/figures/`; not reported):
+
+- E1: AuthPQ-REDAC keeps up with the offered load to ≈ 8 req/s (p95 10 s at 1 req/s, 13 s at
+  4 req/s); A-NoCoalesce levels off at ≈ 3 req/s and A-NoBatch at 0.25 req/s (one request per
+  round). At 12 req/s the two AuthPQ-REDAC repeats completed 8.3 and 4.1 req/s, so that point is
+  not yet resolved.
+- E2a (n = 7): authorization per request falls from 4.5 ms at m = 1 to 0.19 ms at m = 256 (p = 0);
+  p = 1 roughly doubles it at large m (0.46 ms). The Δ_S wait (placeholder 1 s) exceeds the
+  computation at every m, even spread over the batch (≈ 4 ms at m = 256).
+- E2b (m = 64): 11 ms per batch at n = 4, 16 ms at n = 7; n ≥ 10 exceeds the 8 cores and is drawn
+  hollow (members queue for a core). Needs the EC2 layout.
+- E3: measured adaptations per 1,000 redactions follow the reference E|Ω_r| (750 vs 746 at
+  s = 0, 719 vs 707 at s = 0.4, 636 vs 591 at s = 0.8, 510 vs 403 at s = 1.2; 351 vs 324 with 25
+  batches). The gap grows with s because of the one-request-per-transaction rule and stale drops
+  on hot transactions, which make the executed set less skewed than i.i.d. Zipf. Gas per
+  redaction is 1.3–2.6× lower than A-NoCoalesce (2.67 M vs 3.42 M at s = 0; 1.21 M vs 3.12 M with
+  25 batches). 0 deferrals and 0 expired locks in every run.
+
+32. **The Mac slept with the lid open and the charger in.** At 04:17 it entered idle sleep while no
+    runner held `caffeinate -i` (between queues), and then cycled between sleep and dark wake;
+    `-i` does not stop maintenance sleep. 3 runs were caught by the sleep check and repeated. A
+    benchmark in dark wake matched full wake (ML-DSA sign 0.30 ms, PartAdapt 0.59 ms), so runs that
+    completed in dark wake are kept. Local runs now also hold `caffeinate -s` (no system sleep on
+    AC) for the whole queue.
+33. **Lost transactions stalled setup.** In every setup failure (5 runs) validator 1 logged "Node
+    out of sync, disabling transaction handling": Besu empties its pool while it catches up, so
+    transactions a client had already sent vanished, and the client's later nonces waited behind
+    the gap forever (blocks stayed empty with up to 40 pending). No successful run shows the
+    message. To fix after the pilot: resend a sender's unmined transactions when a receipt is
+    late.
+34. **A member that exits at start-up leaves no log.** One E2a run failed with "member-5 exited
+    during start-up"; only the chain log was kept. To fix: keep every process's log when start-up
+    fails.
+35. **Two E3 repeats ran slower.** The repeated AuthPQ-REDAC runs at s = 0.4 and 0.8 (11:26–11:35)
+    reviewed in 0.6–1.0 s instead of ≈ 11 ms and executed in 21–24 s instead of ≈ 10 s, so fewer
+    rounds fit the window (5–6 instead of 11–21). Their counts (adaptations per 1,000, gas) are
+    in line with their neighbours; their times are not, and no runner check flagged them. The
+    host was in use then, but that is not proven to be the cause. E3 is rerun in one sitting once
+    33 and 34 are fixed.
 
 ---
 

@@ -32,6 +32,9 @@ from summarize import NS, parse_time, percentile  # noqa: E402
 COLUMN_IN = 3.5
 HEIGHT_IN = 1.75
 FONT_PT = 7  # IEEE figure text: 7–8 pt at print size
+# Characters of sans-serif text per em of font size: an average glyph is about 0.5 em wide, so
+# 2 per em; 1.8 leaves a margin for wide glyphs. Only used to wrap the footnote.
+CAVEAT_EM_PER_PT = 1.8
 CONFIDENCE = 0.95  # plan §5: 95 % confidence intervals across repeats
 
 # Scheme colours: fixed slot per scheme (dataviz reference palette, light mode, validated
@@ -177,7 +180,7 @@ def errbar(ax, xs, ys, es, scheme, hollow=None, **kw):
         ax.errorbar(xs, ys, yerr=[0 if math.isnan(e) else e for e in es], fmt="none", ecolor=color,
                     elinewidth=0.6, capsize=1.5, zorder=2)
     for i, h in enumerate(hollow or []):
-        if h:  # requests still pending: the latency shown covers finalized requests only
+        if h:  # a point to read with care; the caller says why in the footnote
             ax.plot([xs[i]], [ys[i]], marker=marker, markerfacecolor="white", markeredgecolor=color,
                     linestyle="none", zorder=4)
 
@@ -190,7 +193,16 @@ def caveat(fig, x, runs, *notes):
     if x["env"] != "ec2":
         parts.append("local pilot, not for the paper")
     parts += list(notes)
-    fig.supxlabel(" · ".join(parts), fontsize=FONT_PT - 2, color=INK2)
+    # Packed greedily into lines that fit the figure width, so no note is cut at the edges.
+    width = int(fig.get_figwidth() * 72 / (FONT_PT - 2) * CAVEAT_EM_PER_PT)
+    lines = [""]
+    for part in parts:
+        cand = f"{lines[-1]} · {part}" if lines[-1] else part
+        if len(cand) <= width or not lines[-1]:
+            lines[-1] = cand
+        else:
+            lines.append(part)
+    fig.supxlabel("\n".join(lines), fontsize=FONT_PT - 2, color=INK2)
 
 
 # --- E1 -----------------------------------------------------------------------------------------
@@ -282,7 +294,8 @@ def e2_rows(runs):
             queued.append(statistics.median(q["queued"] for q in ar))
         c = rs[0]["cfg"]
         row = dict(point=pt, scheme=sc, m=c["b_max"], n=c["n"], t=c["t"], p=c["p"],
-                   delta_s=parse_duration(c["delta_s"]), repeats=len(rs), rounds_min=min(nrounds))
+                   delta_s=parse_duration(c["delta_s"]), repeats=len(rs), rounds_min=min(nrounds),
+                   procs=busy_processes(rs[0]), cores=host_cores(rs[0]))
         row["per_batch_s"], row["per_batch_ci"] = mean_ci(per_batch)
         row["per_req_s"], row["per_req_ci"] = mean_ci(per_req)
         row["spot_wait_s"], _ = mean_ci(spot)
@@ -290,6 +303,20 @@ def e2_rows(runs):
         row["queued"], _ = mean_ci(queued)
         rows.append(row)
     return rows, short
+
+
+def busy_processes(run):
+    """Processes that compute at the same time in the review step: all n members verify the same
+    batch in parallel (the other processes are idle then). With more of them than CPU cores the
+    step measures queueing for a core rather than per-member cost."""
+    t = json.loads((run["dir"] / "config" / "topology.json").read_text())
+    return len(t["members"])
+
+
+def host_cores(run):
+    """CPU cores of the host, from the environment record the runner wrote next to the runs."""
+    envs = sorted(run["dir"].parents[2].glob("env-*.json"))
+    return json.loads(envs[-1].read_text())["num_cpu"] if envs else float("nan")
 
 
 def parse_duration(s):
@@ -340,17 +367,22 @@ def e2(exp_a: Path, exp_b: Path):
         rs = sorted((r for r in rows_b if r["scheme"] == sc), key=lambda r: r["n"])
         if rs:
             errbar(b, [r["n"] for r in rs], [r["per_batch_s"] * 1e3 for r in rs],
-                   [r["per_batch_ci"] * 1e3 for r in rs], sc)
-    b.set(xlabel="Committee size n", ylabel="Per-batch auth. (ms)", title="(b) Per batch, m = %d" % rows_b[0]["m"])
+                   [r["per_batch_ci"] * 1e3 for r in rs], sc,
+                   hollow=[r["procs"] > r["cores"] for r in rs])
+    # Log axis: per-batch time spans orders of magnitude once the host is oversubscribed.
+    b.set(xlabel="Committee size n", ylabel="Per-batch auth. (ms)", title="(b) Per batch, m = %d" % rows_b[0]["m"],
+          yscale="log")
     b.set_xticks(sorted({r["n"] for r in rows_b}))
-    b.set_ylim(bottom=0)
     if len({r["scheme"] for r in rows_b}) > 1:
         b.legend(loc="upper left")
-    caveat(fig, xa, ra + rb)
+    notes = []
+    if any(r["procs"] > r["cores"] for r in rows_b):
+        notes.append("hollow: n > CPU cores of this host, so members queue for a core")
+    caveat(fig, xa, ra + rb, *notes)
     d = out_dir(xa)
     save(fig, d, "fig_authorization")
     cols = ["point", "scheme", "m", "n", "t", "p", "delta_s", "repeats", "rounds_min", "per_req_s", "per_req_ci",
-            "per_batch_s", "per_batch_ci", "spot_wait_s", "scan_s", "queued"]
+            "per_batch_s", "per_batch_ci", "spot_wait_s", "scan_s", "queued", "procs", "cores"]
     write_table(d / "fig_authorization_a.csv", rows_a, cols)
     write_table(d / "fig_authorization_b.csv", rows_b, cols)
 
