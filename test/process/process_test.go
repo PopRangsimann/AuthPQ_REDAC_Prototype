@@ -63,6 +63,13 @@ func startDeployment(t *testing.T, policies string) deployment {
 		Topology: topoFile, Policies: policies, Keys: keys, Data: data, Startup: topo.StartTimeout.D()},
 		topo.StopTimeout.D())
 	if err != nil {
+		if c != nil { // a program exited during start-up: show what it printed
+			for _, p := range c.All() {
+				if p != nil {
+					t.Logf("---- %s output:\n%s", p.Name, p.Output())
+				}
+			}
+		}
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

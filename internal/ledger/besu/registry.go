@@ -8,9 +8,11 @@ import (
 	"crypto/ecdsa"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"strings"
 	"sync"
+	"time"
 
 	"authpq-redac/contracts"
 
@@ -43,6 +45,9 @@ type sender struct {
 	mu    sync.Mutex
 	next  uint64
 	known bool
+	// inflight holds the signed transactions sent but not yet seen mined, by nonce, so a
+	// transaction the node dropped can be sent again (finding 33).
+	inflight map[uint64]*types.Transaction
 }
 
 func (r *Registry) sender(a common.Address) *sender {
@@ -53,7 +58,7 @@ func (r *Registry) sender(a common.Address) *sender {
 	}
 	s, ok := r.senders[a]
 	if !ok {
-		s = &sender{}
+		s = &sender{inflight: map[uint64]*types.Transaction{}}
 		r.senders[a] = s
 	}
 	return s
@@ -172,7 +177,7 @@ func (r *Registry) SendWait(ctx context.Context, key *ecdsa.PrivateKey, wait Rec
 			return bind.WaitMined(ctx, r.Client, h)
 		}
 	}
-	rc, err := wait(ctx, tx.Hash())
+	rc, err := r.waitResending(ctx, from, tx, wait)
 	if err != nil {
 		return nil, fmt.Errorf("receipt: %w", err)
 	}
@@ -220,8 +225,100 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 		s.known = false // re-read the nonce from the node next time
 		return nil, fmt.Errorf("send (nonce %d, %d bytes): %w", s.next, len(input), r.decodeRevert(err))
 	}
+	s.inflight[s.next] = tx
 	s.next++
 	return tx, nil
+}
+
+// resendBlocks is how many block periods a transaction may wait for its receipt before the
+// sender's unmined transactions are sent again. A transaction in the pool is included in the
+// next block unless the chain stalls or the node dropped it: Besu empties its pool when it falls
+// out of sync, and later nonces then wait behind the gap forever (plan §9.1, finding 33).
+// Source: the 10 on-time blocks the runner already treats as "connected and in step"
+// (topology ready_blocks): more than twice QBFT's 4 s request timeout at the 1 s period, so an
+// ordinary round change does not trigger a resend. Sending a transaction the node still holds
+// is refused as already known and changes nothing; it costs one query per late transaction.
+const resendBlocks = 10
+
+// waitResending waits for tx's receipt; whenever resendBlocks block periods pass without it,
+// it sends the sender's unmined transactions up to tx again, then keeps waiting.
+func (r *Registry) waitResending(ctx context.Context, from common.Address, tx *types.Transaction, wait ReceiptWaiter) (*types.Receipt, error) {
+	for {
+		period, err := r.blockPeriod(ctx)
+		if err != nil {
+			return nil, err
+		}
+		sub, cancel := context.WithTimeout(ctx, resendBlocks*period)
+		rc, err := wait(sub, tx.Hash())
+		cancel()
+		if err == nil {
+			r.mined(from, tx.Nonce())
+			return rc, nil
+		}
+		if ctx.Err() != nil || sub.Err() == nil {
+			return nil, err // the caller's deadline, or a failure other than lateness
+		}
+		r.resend(ctx, from, tx.Nonce())
+	}
+}
+
+// blockPeriod is the chain's block period, from the timestamps of the two latest blocks
+// (QBFT sets them one period apart; header times have one-second resolution, the period's own).
+func (r *Registry) blockPeriod(ctx context.Context) (time.Duration, error) {
+	h, err := r.Client.HeaderByNumber(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	if h.Number.Sign() == 0 {
+		return time.Second, nil // genesis only: the smallest period QBFT allows
+	}
+	p, err := r.Client.HeaderByNumber(ctx, new(big.Int).Sub(h.Number, big.NewInt(1)))
+	if err != nil {
+		return 0, err
+	}
+	d := time.Duration(h.Time-p.Time) * time.Second
+	return max(d, time.Second), nil
+}
+
+// mined forgets the sender's transactions up to nonce: one of them is mined, so all lower
+// nonces are too.
+func (r *Registry) mined(from common.Address, nonce uint64) {
+	s := r.sender(from)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for n := range s.inflight {
+		if n <= nonce {
+			delete(s.inflight, n)
+		}
+	}
+}
+
+// resend sends the sender's transactions from its first unmined nonce up to nonce again.
+func (r *Registry) resend(ctx context.Context, from common.Address, nonce uint64) {
+	done, err := r.Client.NonceAt(ctx, from, nil)
+	if err != nil {
+		return // the node is unreachable now; the next wait tries again
+	}
+	if done > 0 {
+		r.mined(from, done-1)
+	}
+	s := r.sender(from)
+	s.mu.Lock()
+	var txs []*types.Transaction
+	for n := done; n <= nonce; n++ {
+		if tx, ok := s.inflight[n]; ok {
+			txs = append(txs, tx)
+		}
+	}
+	s.mu.Unlock()
+	sent := 0
+	for _, tx := range txs {
+		if r.Client.SendTransaction(ctx, tx) == nil {
+			sent++ // accepted again: the node had dropped it
+		}
+	}
+	log.Printf("besu: receipt of %s nonce %d late; resent %d of %d unmined transactions (nonces %d..%d)",
+		from, nonce, sent, len(txs), done, nonce)
 }
 
 // replayRevert explains a transaction that passed gas estimation but reverted when mined (the

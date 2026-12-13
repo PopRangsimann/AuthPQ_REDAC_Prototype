@@ -844,17 +844,19 @@ large need the EC2 layout (D3); locally they are infeasible, not a result.
     out of sync, disabling transaction handling": Besu empties its pool while it catches up, so
     transactions a client had already sent vanished, and the client's later nonces waited behind
     the gap forever (blocks stayed empty with up to 40 pending). No successful run shows the
-    message. To fix after the pilot: resend a sender's unmined transactions when a receipt is
-    late.
+    message. Fixed: a client keeps its sent transactions until they are mined, and when a receipt
+    is 10 block periods late it sends its unmined ones again (`TestResendFillsDroppedNonce`,
+    which hangs without the fix). Each resend is logged by the node that made it.
 34. **A member that exits at start-up leaves no log.** One E2a run failed with "member-5 exited
-    during start-up"; only the chain log was kept. To fix: keep every process's log when start-up
-    fails.
+    during start-up"; only the chain log was kept. Fixed: the runner now keeps every program's
+    output when start-up fails (`TestStartupFailureKeepsOutput` checks that an exited program's
+    output reaches the run's logs).
 35. **Two E3 repeats ran slower.** The repeated AuthPQ-REDAC runs at s = 0.4 and 0.8 (11:26–11:35)
     reviewed in 0.6–1.0 s instead of ≈ 11 ms and executed in 21–24 s instead of ≈ 10 s, so fewer
     rounds fit the window (5–6 instead of 11–21). Their counts (adaptations per 1,000, gas) are
     in line with their neighbours; their times are not, and no runner check flagged them. The
-    host was in use then, but that is not proven to be the cause. E3 is rerun in one sitting once
-    33 and 34 are fixed.
+    host was in use then, but that is not proven to be the cause. E3 is rerun in one sitting with
+    the fixes for 33 and 34; the earlier E3 runs are kept aside (`pilot-e3.on-781b040`).
 
 ---
 

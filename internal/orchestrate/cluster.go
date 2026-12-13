@@ -32,7 +32,9 @@ type Cluster struct {
 }
 
 // StartCluster runs the dealer (on a fresh chain) and starts the sidecars, the members and
-// the VPS, each as its own process. On error, everything started is stopped.
+// the VPS, each as its own process. On error, everything started is stopped; once the dealer
+// has succeeded the stopped cluster is returned with the error, so the caller can keep the
+// output of a program that exited during start-up (plan §9.1, finding 34).
 func StartCluster(s ClusterSpec, stopTimeout time.Duration) (*Cluster, error) {
 	bin := func(n string) string { return filepath.Join(s.Bin, n) }
 	out, err := exec.Command(bin(BinDealer), "-config", s.Config, "-params", s.Params, "-topology", s.Topology,
@@ -52,7 +54,7 @@ func StartCluster(s ClusterSpec, stopTimeout time.Duration) (*Cluster, error) {
 	}
 	fail := func(err error) (*Cluster, error) {
 		_ = c.Stop(stopTimeout)
-		return nil, err
+		return c, err
 	}
 	for i := range e.Topo.Sidecars {
 		p, err := Start(bin(BinSidecar), fmt.Sprintf("sidecar-%d", i+1), args(node.SidecarKeyFile(i+1), "-data", s.Data)...)
