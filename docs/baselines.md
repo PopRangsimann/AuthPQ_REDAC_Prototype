@@ -77,13 +77,13 @@ Per redaction request:
 
 | # | Step in [26] | Source | Post-quantum model |
 |---|---|---|---|
-| 1 | A redactor sees that TX must change and invites other redactors; at least t "reach a consensus" on TX′ | §VI Transaction Redaction, p. 3246 | The requester submits to a redactor (round-robin), which runs the collision as its Commitment Aggregator (CA). **[choice]** The paper does not specify how consensus is reached. Model: each of the t participants verifies the request's ML-DSA signature once, and the agreement messages are not signed |
-| 2 | Adapt with t participants and a semi-trusted CA: round 1, each sends a commitment K_i = g^{k_i} and the CA returns K = ∏K_i; round 2, each sends w_i and the CA sums them. Shares are not checked | §V-C Adapt steps 1–4, p. 3244 | t participants, the CA's node among them, each run one `PartAdapt` and send the partial to the CA, which runs one `Combine`. **[choice]** The commitment round belongs to [26]'s discrete-log construction and our lattice PQCH has no such round, so it is dropped. No `CheckShare` |
-| 3 | The redacted TX′ carries (r′, w′) and keeps the initiator's signature σ_TX on h. Every node runs ETCH.Hash and DS.Verify, then replaces TX with TX′ | §VI Transaction Redaction, p. 3246 | One ledger `update` carrying the transaction's new randomness. Each sidecar checks the transaction's chameleon hash opening, and one ML-DSA verification of the initiator's signature on h, before attesting |
+| 1 | A redactor sees that TX must change and invites other redactors; at least t "reach a consensus" on TX′ | §VI Transaction Redaction, p. 3246 | In [26] a redactor starts the redaction itself and there is no requester; under rule 5 the workload's signed request goes to a redactor (round-robin). **[choice]** The paper does not specify how consensus is reached. Model: each of the t participants verifies the request's ML-DSA signature once, and the agreement messages are not signed |
+| 2 | Adapt with t participants and a semi-trusted CA: round 1, each sends a commitment K_i = g^{k_i} and the CA returns K = ∏K_i and m′; round 2, each sends w_i and the CA sums them. Shares are not checked. [26] also allows running without a CA, each participant broadcasting once | §V-C Adapt steps 1–4, p. 3244 | t participants each run one `PartAdapt` and send the partial to the CA, which runs one `Combine`. **[choice]** The CA is the node of the redactor that received the request, one of the t participants; [26] describes it as a separate semi-trusted entity, and the CA-free variant needs all-to-all messages, so this is the cheapest of the three. **[choice]** The commitment round belongs to [26]'s discrete-log construction and our lattice PQCH has no such round, so it is dropped, and with it one message round trip between the participants and the CA. No `CheckShare` |
+| 3 | The redacted TX′ carries (r′, w′) and keeps the initiator's signature σ_TX on h. Every node runs ETCH.Hash and DS.Verify, then replaces TX with TX′ | §VI Transaction Redaction, p. 3246 | One ledger `update` carrying the transaction's new randomness. Each validator sidecar checks the transaction's chameleon hash opening and verifies the initiator's ML-DSA signature on h before attesting |
 | 4 | No Merkle update: the leaf is the chameleon hash, which does not change | §VI, p. 3246 (Fig. 3; item (3)) | None |
 
-Per request, then: t signature verifications for agreement + 1 at the ledger, t `PartAdapt`,
-1 `Combine`, t partial messages, 1 ledger transaction, no Merkle update.
+Per request, then: t signature verifications for agreement + 1 per validator sidecar at the
+ledger, t `PartAdapt`, 1 `Combine`, t partial messages, 1 ledger transaction, no Merkle update.
 
 Consequence for anchoring (not measured). Every transaction has its own chameleon hash value
 (3,584 B) and randomness (53,248 B), anchored with the transaction. This is the price of a
@@ -104,7 +104,7 @@ Per redaction request:
 | # | Step in [32] | Source | Post-quantum model |
 |---|---|---|---|
 | 1 | The TR checks its attributes against the policy, recovers the ephemeral trapdoor through policy-hiding ABE decryption (pairings over the policy rows) and checks h_Trap | §V-C ChCld step 1, p. 29576 | **[choice]** No post-quantum policy-hiding ABE exists in the shared toolset. The step is modelled as a direct policy check of the TR's signed credential (one ML-DSA verification plus policy evaluation), the same simplification as decision D2(a) for our scheme. This is a **lower bound** on [32]'s cost, and the paper must say so |
-| 2 | The TR computes the new randomness r̃ with the full trapdoor | §V-C ChCld steps 2–3, p. 29576 | One adaptation by a single holder: the lattice PQCH with t = 1 (`PartAdapt` with the whole key, then `Combine` of one partial). **[choice]** One key pair held by the modelled TR stands in for per-transaction ephemeral trapdoors, since those matter only to the step-1 ABE layer that is not modelled |
+| 2 | The TR computes the new randomness r̃ from its long-term chameleon hash key k_TR = (p, q) and the recovered ephemeral trapdoor (p̃, q̃) | §V-C ChCld steps 2–3, p. 29576 | One adaptation by a single holder: the lattice PQCH with t = 1 (`PartAdapt` with the whole key, then `Combine` of one partial). **[choice]** One key held by the modelled TR stands in for both k_TR and the per-transaction ephemeral trapdoor, since the ephemeral trapdoor matters only to the step-1 ABE layer that is not modelled |
 | 3 | The TR runs ChVer, then broadcasts the updated tuple and TX′ to the AVNs, which run ChVer and reach consensus | §V-C ChCld step 4; §V-B ChVer, p. 29575 | One chameleon hash verification at the TR, then one ledger `update`. Each sidecar checks the opening before attesting |
 | 4 | No Merkle update (per-transaction hash) | §V-B, p. 29575 | None |
 | — | AttrKeyGen (attribute keys from AVNs), TimeUpdate, Delegate | §V-C, §V-D | Once per redactor or periodic: excluded (rule 4) |
@@ -129,7 +129,7 @@ implementations.
 | | Request checks | PQCH adaptation | Share checks | Merkle update | Ledger txs per redaction |
 |---|---|---|---|---|---|
 | B-Li [1] | 1 + (n − 1) ML-DSA verify | t + 1 PartAdapt, t + 1 Combine (all-to-all) | none | yes (block root) | 1 |
-| B-Liu [26] | t ML-DSA verify + 1 at the ledger | t PartAdapt, 1 Combine | none | none | 1 |
+| B-Liu [26] | t ML-DSA verify + 1 per validator sidecar | t PartAdapt, 1 Combine | none | none | 1 |
 | B-Xue [32] | 1 ML-DSA verify (lower bound for ABE) | 1 single-holder adaptation | none | none | 1 |
 | AuthPQ-REDAC | VPS check + AVC; members' spot checks (rate p); one BAC per round | per round: one transition per **touched batch** | every share (sidecars) | yes, multi-leaf, per batch | per touched batch: 1 lock + shares + 1 finalize, shared by all its requests in the round |
 
@@ -147,5 +147,8 @@ many requests.
   (`test/attacks/shares_test.go`). The paper's Phase 4 Step 3 says "Each member submits
   (δ, τ) to the PBN" and must change (plan §11, item 6c).
 - **Q3, open:** do the models above match your reading of [1], [26] and [32], in particular
-  the **[choice]** items?
+  the **[choice]** items? Rechecked against the three papers on 2026-12-13: every step and
+  page reference matches; four details were corrected (B-Liu: where the request comes from, the
+  CA as a marked choice and the dropped message round, the signature check per sidecar; B-Xue:
+  the TR's long-term key).
 - **Q4, decided 2026-12-11:** the authors edit Related Work themselves (plan §11, item 6a).
