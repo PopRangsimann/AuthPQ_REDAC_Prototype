@@ -1,6 +1,9 @@
 package besu
 
 import (
+	"log"
+
+	"authpq-redac/internal/metrics"
 	"context"
 	"errors"
 	"fmt"
@@ -170,20 +173,48 @@ func (rep *Replica) Run(ctx context.Context) error {
 	if err != nil { // e.g. an HTTP endpoint (no subscriptions): fail every waiting reader now
 		return rep.fail(fmt.Errorf("besu: replica cannot follow new blocks: %w", err))
 	}
-	defer sub.Unsubscribe()
 	if err := rep.Sync(ctx); err != nil { // catch up to the current head
+		sub.Unsubscribe()
 		return rep.fail(err)
 	}
 	for {
 		select {
 		case <-ctx.Done():
+			sub.Unsubscribe()
 			return ctx.Err()
 		case err := <-sub.Err():
-			return rep.fail(err)
+			// The client's websocket connection dropped and was re-established (seen when the
+			// node is saturated, plan §9.1 finding 39): subscribe again and catch up on the
+			// blocks missed meanwhile, as a node's client would, instead of failing the replica.
+			sub.Unsubscribe()
+			metrics.Resubscribes.Add(1)
+			log.Printf("besu: block subscription lost (%v); subscribing again", err)
+			if sub, err = rep.resubscribe(ctx, heads); err != nil {
+				return rep.fail(err)
+			}
 		case h := <-heads:
 			if err := rep.applyTo(ctx, h); err != nil {
 				return rep.fail(err)
 			}
+		}
+	}
+}
+
+// resubscribe subscribes to new heads again and catches up, retrying once per block period
+// until it succeeds or ctx ends.
+func (rep *Replica) resubscribe(ctx context.Context, heads chan *types.Header) (ethereum.Subscription, error) {
+	for {
+		sub, err := rep.R.Client.SubscribeNewHead(ctx, heads)
+		if err == nil {
+			if err = rep.Sync(ctx); err == nil {
+				return sub, nil
+			}
+			sub.Unsubscribe()
+		}
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("besu: replica lost its block subscription: %w", errors.Join(err, ctx.Err()))
+		case <-time.After(rep.R.blockPeriod(ctx)):
 		}
 	}
 }
@@ -505,7 +536,7 @@ func (rep *Replica) WaitReceipt(ctx context.Context, h common.Hash) (*types.Rece
 		if err == nil {
 			return rc, nil
 		}
-		if !errors.Is(err, ethereum.NotFound) {
+		if !errors.Is(err, ethereum.NotFound) && !Reconnected(err) { // a cut-off query is asked again
 			return nil, err
 		}
 		select {

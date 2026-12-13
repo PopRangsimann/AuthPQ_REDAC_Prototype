@@ -907,6 +907,15 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     pilot: the baselines put neither a lock nor t shares on the chain, and coalescing at
     m = 64 over 100 batches does not recover that. This is a real result for the paper (on-chain
     shares, decision D7) and is to be confirmed in the six-scheme pilots.
+39. **A saturated node dropped its clients' websocket connections.** In the first six-scheme
+    E3 run (B-Liu at s = 0.4, 16 req/s: one 54 KB transaction per redaction) the local chain
+    finished 8.8 req/s and the ledger write took 6.8 s (median); go-ethereum's client then
+    re-established its connection to Besu, which ends every subscription and in-flight call
+    with "client reconnected". The replicas treated the lost block subscription as fatal, so
+    every member exited and the run failed. Fixed on all schemes alike: a replica subscribes
+    again and catches up on the missed blocks (counted as `resubscribe`), and a receipt query
+    or gas estimate cut off by a reconnection is asked again. The two E3 runs made before the
+    fix were discarded and the pilots restarted on the fixed code.
 
 ---
 

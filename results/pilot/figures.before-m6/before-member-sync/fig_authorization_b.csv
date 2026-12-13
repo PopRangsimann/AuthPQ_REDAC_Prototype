@@ -1,0 +1,5 @@
+point,scheme,m,n,t,p,delta_s,repeats,rounds_min,per_req_s,per_req_ci,per_batch_s,per_batch_ci,spot_wait_s,scan_s,queued
+0,authpq,64,4,3,0.1,1,1,11,0.000223327,nan,0.014293,nan,1.00102,0.117676,752
+1,authpq,64,7,5,0.1,1,1,12,0.000266098,nan,0.0170303,nan,1.00054,0.10184,874.5
+2,authpq,64,10,7,0.1,1,1,7,0.000551714,nan,0.0353097,nan,1.00099,0.214291,1138
+3,authpq,64,16,11,0.1,1,1,4,0.000808673,nan,0.0517551,nan,1.00204,0.431953,1183.5

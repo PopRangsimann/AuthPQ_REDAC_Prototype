@@ -206,6 +206,9 @@ func (r *Registry) submit(ctx context.Context, key *ecdsa.PrivateKey, from commo
 	// under load that simulation races with block import ("Block with hash … not available",
 	// answered as "Internal error"; plan §9.1 M8).
 	gas, err := r.Client.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input}, nil)
+	if Reconnected(err) { // cut off by a reconnection: the estimate has no side effect, ask again
+		gas, err = r.Client.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: from, To: &r.Addr, Data: input}, nil)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("estimate gas: %w", r.decodeRevert(err))
 	}
@@ -349,4 +352,11 @@ func (r *Registry) Call(ctx context.Context, method string, args ...any) ([]any,
 	var out []any
 	err := r.C.Call(&bind.CallOpts{Context: ctx}, &out, method, args...)
 	return out, r.decodeRevert(err)
+}
+
+// Reconnected reports a call cut off because the client's websocket connection was re-established
+// (go-ethereum's rpc.errClientReconnected, which is not exported): its outcome is unknown, and
+// a query can be asked again (plan §9.1, finding 39).
+func Reconnected(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "client reconnected")
 }
