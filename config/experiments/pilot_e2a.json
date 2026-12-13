@@ -3,7 +3,7 @@
   "env": "pilot",
   "seed": 1,
   "repeats": 1,
-  "warmup": "30s",
+  "warmup": "45s",
   "window": "120s",
   "drain": "10s",
   "protocol": {
@@ -45,7 +45,7 @@
     "n_policies": 4,
     "n_requesters": 16,
     "skew": 0.8,
-    "rate": 16,
+    "rate": 8,
     "outstanding_batches": 4
   },
   "schemes": [
@@ -148,7 +148,7 @@
     "env": "local pilot, not reported (ground rule 7)",
     "seed": "any fixed value; recorded so the run order and workload are reproducible",
     "repeats": "pilot: one run per point, enough to check the pipeline and the figure; the EC2 runs use R from §8",
-    "warmup": "pilot: at 16 req/s the backlog holds more than the largest m (256) when the window opens",
+    "warmup": "pilot: at 8 req/s the largest batch (m = 256) fills in 32 s; 45 s lets its first round form before the window opens, so every round in the window is in steady state",
     "window": "pilot: at m = 256 a round (authorization + execution) takes tens of seconds; 120 s holds several such rounds and many small ones",
     "drain": "E2/E3 are read from the rounds and counters inside the window; requests still in flight after it are not part of their metrics, so the drain is kept short",
     "schemes": "AuthPQ-REDAC only; m = 1 is the A-NoBatch point (plan §6); the baselines' per-request references come from E2b at the same n (their cost does not depend on m)",
@@ -159,7 +159,7 @@
     "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
     "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
     "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}",
-    "rate": "16 req/s: above the measured pilot saturation (≈ 6–7 req/s, pilot-calibrate 2026-12-12), so the queue never runs dry and every round can take exactly m requests; E2/E3 measure per round, not end to end; held back at the in-flight bound (outstanding_batches), so the backlog stays bounded",
+    "rate": "pilot: 8 req/s, above AuthPQ-REDAC's measured pilot capacity (≤ 6.7 req/s in E3 on commit 5fa4d14, plan §9.1 finding 42), so every round finds m requests waiting; half the 16 req/s used before, so the baselines (B-Liu and B-Xue finalized ≈ 16 req/s on this chain, with late blocks) are not driven to the laptop chain's limit; the largest batch (256) fills in 32 s, within T_max = 60 s. Held back at the in-flight bound (outstanding_batches). E2/E3 measure per round, not end to end. EC2 sets its own rate from its own calibration (M10)",
     "outstanding_batches": "4: a round takes m = B_max requests and the next m arrive while it runs, so 2·B_max in flight keep every round full; 4·B_max leaves room for the requests a round defers (two on one transaction) without a growing backlog. Unbounded, the backlog at 16 req/s grew by ≈ 10 per second and slowed every member's replica until rounds collapsed (plan §9.1, finding 42). The coordinator takes the oldest requests first, so each batch is still m consecutive draws of the same stream"
   }
 }

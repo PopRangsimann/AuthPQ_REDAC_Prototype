@@ -998,6 +998,15 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     the bound changes how E2 and E3 offer load (their figures are per round and per request,
     so their quantities are unchanged); it is stated with its source in the experiment files.
     The E3 runs on `99e07e9` were set aside and the queue restarted from scratch.
+43. **Pilot E2/E3 offered load lowered to the laptop's range (user decision, 2026-12-13).**
+    With the in-flight bound, 16 req/s no longer built a backlog, but it still drove B-Liu and
+    B-Xue to the local chain's limit (≈ 16 req/s finalized, with late blocks). The pilot E2a,
+    E2b and E3 files now offer 8 req/s: above AuthPQ-REDAC's measured pilot capacity
+    (≤ 6.7 req/s in E3 on `5fa4d14`), so every round still finds m requests waiting, and the
+    largest batch (256) fills in 32 s, within T_max = 60 s; E2a's warmup is 45 s so its first
+    256-request round forms before the window. E1 is unchanged (its sweep, 1–12 req/s, looks for
+    saturation). The EC2 files will take their rates from the EC2 calibration (M10). The 12 E3
+    runs made at 16 req/s on `5fa4d14` were set aside (`pilot-e3.on-5fa4d14-rate16`).
 
 ---
 
