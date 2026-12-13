@@ -16,6 +16,8 @@ import (
 const (
 	aFinalize = "sidecar.attest_finalize"
 	aExpire   = "sidecar.attest_expire"
+	aUpdate   = "sidecar.attest_update"
+	aPrepare  = "sidecar.prepare"
 	vSubmit   = "vps.submit"
 )
 
@@ -27,6 +29,12 @@ func ServeSidecar(s *transport.Server, sc *sidecar.Service) {
 		return sc.AttestFinalize(ctx, data)
 	})
 	transport.Handle(s, aExpire, func(ctx context.Context, b uint64) ([]byte, error) { return sc.AttestExpire(ctx, b) })
+	transport.Handle(s, aUpdate, func(ctx context.Context, data []byte) ([]byte, error) {
+		return sc.AttestUpdate(ctx, data)
+	})
+	transport.Handle(s, aPrepare, func(ctx context.Context, _ struct{}) (struct{}, error) {
+		return struct{}{}, sc.Prepare(ctx)
+	})
 	ServeStore(s, sc.V.Staged)
 }
 
@@ -43,6 +51,17 @@ func (a RemoteAttestor) AttestExpire(ctx context.Context, b uint64) ([]byte, err
 	var sig []byte
 	err := a.C.Call(ctx, aExpire, b, &sig)
 	return sig, err
+}
+
+func (a RemoteAttestor) AttestUpdate(ctx context.Context, data []byte) ([]byte, error) {
+	var sig []byte
+	err := a.C.Call(ctx, aUpdate, data, &sig)
+	return sig, err
+}
+
+// Prepare asks the sidecar to compute the per-transaction chameleon hashes (baselines).
+func (a RemoteAttestor) Prepare(ctx context.Context) error {
+	return a.C.Call(ctx, aPrepare, struct{}{}, nil)
 }
 
 var _ besu.Attestor = RemoteAttestor{}

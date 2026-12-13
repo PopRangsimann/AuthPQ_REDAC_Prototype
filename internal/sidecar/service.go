@@ -3,6 +3,7 @@ package sidecar
 import (
 	"context"
 	"crypto/ecdsa"
+	"errors"
 	"sync"
 
 	"authpq-redac/internal/ledger"
@@ -104,6 +105,42 @@ func (s *Service) AttestExpire(ctx context.Context, b uint64) ([]byte, error) {
 		return nil, err
 	}
 	return besu.Attest(s.Key, d)
+}
+
+// AttestUpdate checks a baseline redaction against this node's state (as the ledger does)
+// and with the verifier, and signs it (docs/baselines.md, rule 6).
+func (s *Service) AttestUpdate(ctx context.Context, data []byte) ([]byte, error) {
+	if err := s.Rep.Sync(ctx); err != nil {
+		return nil, err
+	}
+	req, err := besu.DecodeUpdate(s.V.S, data)
+	if err != nil {
+		return nil, err
+	}
+	us, err := s.Rep.Mem.UpdateState(req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.V.CheckUpdate(us, req); err != nil {
+		return nil, err
+	}
+	d, err := besu.UpdateDigest(s.V.S, s.Rep.R.ChainID, s.Rep.R.Addr, req, data)
+	if err != nil {
+		return nil, err
+	}
+	return besu.Attest(s.Key, d)
+}
+
+// Prepare computes every transaction's chameleon hash value for the per-transaction
+// baselines (baseline.TxHashes), once the batches are anchored and before the measurement.
+func (s *Service) Prepare(ctx context.Context) error {
+	if err := s.Rep.Sync(ctx); err != nil {
+		return err
+	}
+	if s.V.TxCH == nil {
+		return errors.New("sidecar: no per-transaction hash cache")
+	}
+	return s.V.TxCH.Fill(s.V.S, s.Rep.Mem)
 }
 
 var _ besu.Attestor = (*Service)(nil)

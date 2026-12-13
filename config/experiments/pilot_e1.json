@@ -20,6 +20,7 @@
     "w_lambda": "10s",
     "lock_timeout": "30s",
     "transitions": "per_batch",
+    "scheme": "authpq",
     "sources": {
       "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the value for E1 and E3 is fixed before the EC2 runs",
       "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
@@ -33,7 +34,8 @@
       "t_max": "pilot placeholder; set by calibration (plan §8)",
       "w_lambda": "pilot placeholder; set by calibration (plan §8)",
       "lock_timeout": "pilot placeholder, a whole number of seconds; derived from the measured share-collection time (plan §8)",
-      "transitions": "the paper's protocol: one coalesced transition per touched batch"
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
     }
   },
   "workload": {
@@ -48,7 +50,10 @@
   "schemes": [
     "authpq",
     "a-nobatch",
-    "a-nocoalesce"
+    "a-nocoalesce",
+    "b-li",
+    "b-liu",
+    "b-xue"
   ],
   "points": [
     {
@@ -78,7 +83,7 @@
     "warmup": "pilot: covers two W_λ windows so the rate estimate λ̂ has settled, and several rounds",
     "window": "pilot: about 15 rounds at the estimated round time (≈ 4 s), long enough to show whether the backlog grows",
     "drain": "pilot bound on waiting for requests in flight after the window; requests still pending are counted as pending, not dropped",
-    "schemes": "the proposed scheme and both ablations; the baselines are added once their models are confirmed (Q3)",
+    "schemes": "the proposed scheme, both ablations and the three baselines (plan §6; models approved 2026-12-13, docs/baselines.md)",
     "points": "the calibration's range (2026-12-12): below the knee (1, 2, 4), at it (6), past it (8, 12 req/s)",
     "n_batches": "pilot: 100 batches (6,400 transactions) keeps the setup to seconds on the laptop; set from the measurement window for EC2 (plan §8)",
     "n_tx_per_batch": "pilot: m = 64 of the paper's E3; derived from the block gas limit for EC2 (plan §8)",

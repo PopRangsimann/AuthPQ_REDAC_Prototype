@@ -118,6 +118,14 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 	if err != nil {
 		return sum, fmt.Errorf("harness: setup: %w", err)
 	}
+	if r.Env.Cfg.PerTx() {
+		if err := c.PrepareSidecars(ctx); err != nil {
+			return sum, fmt.Errorf("harness: setup: sidecars: %w", err)
+		}
+	}
+	// The baselines have no freshness gate: a redaction applies to the transaction's content
+	// when it runs (docs/baselines.md), so no request is returned as stale or resubmitted.
+	fresh := !r.Env.Cfg.Baseline()
 	sum.SetupDuration = time.Since(setupStart)
 
 	sched, err := workload.Schedule(r.W, r.Seed, r.Warmup+r.Window)
@@ -166,7 +174,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 		x.rid, x.validatedOK = rid, false
 		byRID[rid] = i
 		attempts.Go(func() {
-			resp, err := c.VPS.Submit(sr, x.content, rqs[x.a.Requester].cred)
+			resp, err := c.Submit(i, uint64(x.a.B), sr, x.content, rqs[x.a.Requester].cred)
 			mu.Lock()
 			defer mu.Unlock()
 			if x.rid != rid || x.done {
@@ -180,7 +188,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 				x.validated = time.Since(t0)
 			}
 			x.v, x.validatedOK = resp.V.VR.V, true
-			if lastFinal[x.tid] > x.v { // its TID changed while it was being validated
+			if fresh && lastFinal[x.tid] > x.v { // its TID changed while it was being validated
 				resubmit(i)
 			}
 		})
@@ -199,7 +207,7 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 			}
 			lastFinal[tid] = max(lastFinal[tid], f.VNew)
 			for _, j := range byTID[tid] {
-				if x := &recs[j]; !x.done && x.validatedOK && x.v < f.VNew && x.rid != tu.RID {
+				if x := &recs[j]; fresh && !x.done && x.validatedOK && x.v < f.VNew && x.rid != tu.RID {
 					resubmit(j)
 				}
 			}

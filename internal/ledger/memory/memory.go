@@ -37,6 +37,7 @@ type batch struct {
 	is       []wire.Digest    // I_i by position
 	ds       [][]dAt          // history of D_i by position
 	tree     *merkle.Tree     // leaves of the latest version
+	perTx    bool             // updated by UpdateTx: the tree no longer matches ds (see Update)
 }
 
 type lockEntry struct {
@@ -286,6 +287,9 @@ func (l *Ledger) Prove(b uint64, idx []int, h uint64) (merkle.Proof, []wire.Dige
 	if !ok || bt.versions[0].h > h {
 		return merkle.Proof{}, nil, ledger.ErrUnknown
 	}
+	if bt.perTx { // a per-transaction scheme's leaves are chameleon hashes this ledger does not hold
+		return merkle.Proof{}, nil, ledger.ErrState
+	}
 	tree := bt.tree
 	if bt.versions[len(bt.versions)-1].h > h { // historical query: rebuild that version's tree
 		leaves := make([]wire.Digest, len(bt.ctx))
@@ -520,10 +524,157 @@ func (l *Ledger) expire(b uint64, checkShares bool) error {
 	return nil
 }
 
+// ---- baselines (docs/baselines.md, rule 6)
+
+// AnchoredTxs returns batch b's transactions with their anchored content commitments D_i⁰.
+func (l *Ledger) AnchoredTxs(b uint64) ([]ledger.TxRecord, []wire.Digest, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	bt, ok := l.batches[b]
+	if !ok {
+		return nil, nil, ledger.ErrUnknown
+	}
+	txs := make([]ledger.TxRecord, len(bt.ctx))
+	d0 := make([]wire.Digest, len(bt.ctx))
+	for i, c := range bt.ctx {
+		txs[i], d0[i] = *l.txs[c.TID], bt.ds[i][0].d
+	}
+	return txs, d0, nil
+}
+
+// UpdateState returns the state a baseline redaction is checked against, after the checks
+// the contract and every node make on it: the batch exists, the tuple names one of its
+// transactions, and for UpdateBatch the version is current, no lock is active, the tuple
+// names the current content and applying it gives MR_b'.
+func (l *Ledger) UpdateState(req ledger.UpdateRequest) (ledger.UpdateState, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	us, _, err := l.updateLocked(req)
+	return us, err
+}
+
+func (l *Ledger) updateLocked(req ledger.UpdateRequest) (ledger.UpdateState, wire.Digest, error) {
+	var us ledger.UpdateState
+	bt, ok := l.batches[req.B]
+	if !ok {
+		return us, wire.Digest{}, ledger.ErrUnknown
+	}
+	c := req.Tuple
+	if c.Pos >= uint64(len(bt.ctx)) {
+		return us, wire.Digest{}, ledger.ErrState
+	}
+	st := bt.versions[len(bt.versions)-1].st
+	us = ledger.UpdateState{Ep: l.epochLocked(), St: st, Anc: bt.anc, D0: bt.ds[c.Pos][0].d,
+		Tx: *l.txs[bt.ctx[c.Pos].TID]}
+	us.Tx.D, _ = dAtHeight(bt.ds[c.Pos], l.heightLocked())
+	if req.SR != nil {
+		us.AUKey, us.AUKnown = l.keys[req.SR.R.AU]
+	}
+	var leaf wire.Digest
+	switch req.Mode {
+	case ledger.UpdateBatch:
+		if _, locked := l.locks[req.B]; locked {
+			return us, wire.Digest{}, ledger.ErrLocked
+		}
+		if st.V != req.V {
+			return us, wire.Digest{}, ledger.ErrVersion
+		}
+		if us.Tx.D != c.D {
+			return us, wire.Digest{}, ledger.ErrState
+		}
+		p, err := bt.tree.Prove([]int{int(c.Pos)})
+		if err != nil {
+			return us, wire.Digest{}, err
+		}
+		leaf = wire.Leaf(bt.is[c.Pos], c.DNew)
+		root, err := merkle.Update(st.MR, p, []wire.Digest{wire.Leaf(bt.is[c.Pos], c.D)}, []wire.Digest{leaf})
+		if err != nil || root != req.MRNew {
+			return us, wire.Digest{}, ledger.ErrState
+		}
+	case ledger.UpdateTx:
+	default:
+		return us, wire.Digest{}, ledger.ErrState
+	}
+	return us, leaf, nil
+}
+
+// Update applies a baseline redaction after the verifier (the sidecars' checks) accepts it.
+func (l *Ledger) Update(req ledger.UpdateRequest) error {
+	us, err := l.UpdateState(req)
+	if err != nil {
+		return err
+	}
+	uv, ok := l.verifier.(ledger.UpdateVerifier)
+	if !ok {
+		return fmt.Errorf("ledger: verifier %T does not check baseline updates", l.verifier)
+	}
+	if err := uv.CheckUpdate(us, req); err != nil {
+		return err
+	}
+	ev, err := l.applyUpdate(req, 0) // the next version, read under the lock with the state
+	if err != nil {
+		return err
+	}
+	return l.Notify(ev)
+}
+
+// ApplyUpdate applies a baseline redaction another authority (the chain, with a quorum of
+// sidecar attestations) accepted, as version vNew. For UpdateTx the batch's Merkle tree is
+// left as it is: its leaves stand for the transactions' chameleon hashes, which a redaction
+// keeps; Prove then refuses the batch.
+func (l *Ledger) ApplyUpdate(req ledger.UpdateRequest, vNew uint64) (ledger.Finalized, error) {
+	if vNew == 0 {
+		return ledger.Finalized{}, ledger.ErrVersion
+	}
+	return l.applyUpdate(req, vNew)
+}
+
+// applyUpdate is ApplyUpdate; vNew = 0 means the batch's next version.
+func (l *Ledger) applyUpdate(req ledger.UpdateRequest, vNew uint64) (ledger.Finalized, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	us, leaf, err := l.updateLocked(req)
+	if err != nil {
+		return ledger.Finalized{}, err
+	}
+	st, bt, c := us.St, l.batches[req.B], req.Tuple
+	if vNew == 0 {
+		vNew = st.V + 1
+	}
+	if vNew != st.V+1 {
+		return ledger.Finalized{}, ledger.ErrVersion
+	}
+	ns := st
+	ns.V = vNew
+	if req.Mode == ledger.UpdateBatch {
+		if err := bt.tree.Set([]int{int(c.Pos)}, []wire.Digest{leaf}); err != nil {
+			return ledger.Finalized{}, err
+		}
+		ns.MR, ns.R, ns.E = req.MRNew, req.RNew, l.epochLocked().E
+	} else {
+		bt.perTx = true
+	}
+	h := l.write()
+	bt.versions = append(bt.versions, versionAt{h, ns})
+	bt.ds[c.Pos] = append(bt.ds[c.Pos], dAt{h, c.DNew})
+	return ledger.Finalized{B: req.B, VNew: vNew, Tuples: []wire.ChangeTuple{c}, TIDs: []string{bt.ctx[c.Pos].TID}}, nil
+}
+
+// Notify passes a finalized change to every subscriber.
+func (l *Ledger) Notify(ev ledger.Finalized) error {
+	for _, f := range l.subscribers() {
+		f(ev)
+	}
+	return nil
+}
+
 func (l *Ledger) Subscribe(f func(ledger.Finalized)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.subs = append(l.subs, f)
 }
 
-var _ ledger.Ledger = (*Ledger)(nil)
+var (
+	_ ledger.Ledger  = (*Ledger)(nil)
+	_ ledger.Updater = (*Ledger)(nil)
+)

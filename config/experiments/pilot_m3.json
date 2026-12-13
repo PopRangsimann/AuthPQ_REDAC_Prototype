@@ -31,9 +31,11 @@
       "t_max": "pilot placeholder; set by calibration in M7 (plan §8)",
       "w_lambda": "pilot placeholder; set by calibration in M7 (plan §8)",
       "lock_timeout": "pilot placeholder; derived from share-collection time in M7 (plan §8)",
-      "transitions": "the paper's protocol (the M3 pilot predates the A-NoCoalesce switch)"
+      "transitions": "the paper's protocol (the M3 pilot predates the A-NoCoalesce switch)",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
     },
-    "transitions": "per_batch"
+    "transitions": "per_batch",
+    "scheme": "authpq"
   },
   "e2a": {
     "m": [

@@ -11,10 +11,10 @@ const testExperiment = `{
   "name": "T", "env": "pilot", "seed": 1, "repeats": 2, "warmup": "1s", "window": "5s", "drain": "10s",
   "protocol": {"n": 4, "t": 3, "p": 0.1, "delta_s": "1s", "delta_net": "100ms", "w_r": "1m",
     "delta_clk": "1s", "b_min": 1, "b_max": 64, "t_max": "2s", "w_lambda": "10s",
-    "lock_timeout": "30s", "transitions": "per_batch",
+    "lock_timeout": "30s", "transitions": "per_batch", "scheme": "authpq",
     "sources": {"n": "s", "t": "s", "p": "s", "delta_s": "s", "delta_net": "s", "w_r": "s",
       "delta_clk": "s", "b_min": "s", "b_max": "s", "t_max": "s", "w_lambda": "s",
-      "lock_timeout": "s", "transitions": "s"}},
+      "lock_timeout": "s", "transitions": "s", "scheme": "s"}},
   "workload": {"n_batches": 10, "n_tx_per_batch": 8, "payload_bytes": 64, "n_policies": 1,
     "n_requesters": 2, "skew": 0, "rate": 10},
   "schemes": ["authpq", "a-nocoalesce"],
@@ -53,7 +53,7 @@ func TestExperimentRejects(t *testing.T) {
 	cases := map[string][2]string{
 		"unknown override":      {`{"rate": 50}`, `{"rte": 50}`},
 		"threshold below n − f": {`{"n": 7, "t": 5, "t_max": "3s"}`, `{"n": 7, "t": 4}`},
-		"unimplemented scheme":  {`"a-nocoalesce"]`, `"b-li"]`},
+		"unimplemented scheme":  {`"a-nocoalesce"]`, `"b-foo"]`},
 		"missing source":        {`"rate": "s"}`, `"rte": "s"}`},
 		"unknown env":           {`"env": "pilot"`, `"env": "laptop"`},
 	}

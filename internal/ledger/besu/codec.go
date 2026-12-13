@@ -252,3 +252,74 @@ func DecodeFinalize(s *pqch.Scheme, b []byte) (ledger.FinalizeRequest, error) {
 	}
 	return req, nil
 }
+
+// ---------------------------------------------------------------- baseline update
+
+// EncodeUpdate is the data of an updateBatch or updateTx transaction (docs/baselines.md,
+// rule 6): the mode, the change tuple, the initiator's signed request if any (B-Liu) and the
+// new randomness.
+func EncodeUpdate(s *pqch.Scheme, req ledger.UpdateRequest) ([]byte, error) {
+	r, err := s.EncodeRandomness(req.RNew)
+	if err != nil {
+		return nil, err
+	}
+	e := encoder{}
+	e.u64(uint64(req.Mode))
+	e.u64(req.B)
+	e.u64(req.V)
+	e.digest(req.MRNew)
+	c := req.Tuple
+	e.digest(c.RID)
+	e.u64(c.Pos)
+	e.digest(c.D)
+	e.digest(c.DNew)
+	if sr := req.SR; sr == nil {
+		e.count(0)
+	} else {
+		e.count(1)
+		e.str(sr.R.AU)
+		e.str(sr.R.TID)
+		e.str(sr.R.Op)
+		e.digest(sr.R.DNew)
+		e.u64(sr.R.E)
+		e.i64(sr.R.TS)
+		e.bytes(sr.R.Nonce)
+		e.bytes(sr.Sig)
+	}
+	e.bytes(r)
+	return e.b, nil
+}
+
+// DecodeUpdate is the inverse of EncodeUpdate; it accepts only the canonical encoding.
+func DecodeUpdate(s *pqch.Scheme, b []byte) (ledger.UpdateRequest, error) {
+	d := decoder{b: b}
+	var req ledger.UpdateRequest
+	req.Mode = ledger.UpdateMode(d.u64())
+	req.B, req.V, req.MRNew = d.u64(), d.u64(), d.digest()
+	req.Tuple = wire.ChangeTuple{RID: d.digest(), Pos: d.u64(), D: d.digest(), DNew: d.digest()}
+	switch d.uvarint() {
+	case 0:
+	case 1:
+		sr := &wire.SignedRequest{}
+		sr.R.AU, sr.R.TID, sr.R.Op, sr.R.DNew = d.str(), d.str(), d.str(), d.digest()
+		sr.R.E, sr.R.TS, sr.R.Nonce, sr.Sig = d.u64(), d.i64(), d.bytes(), d.bytes()
+		req.SR = sr
+	default:
+		d.err = ErrData
+	}
+	r := d.bytes()
+	if err := d.end(); err != nil {
+		return ledger.UpdateRequest{}, err
+	}
+	if req.Mode != ledger.UpdateBatch && req.Mode != ledger.UpdateTx {
+		return ledger.UpdateRequest{}, ErrData
+	}
+	var err error
+	if req.RNew, err = s.DecodeRandomness(r); err != nil {
+		return ledger.UpdateRequest{}, err
+	}
+	if again, err := EncodeUpdate(s, req); err != nil || !bytes.Equal(again, b) {
+		return ledger.UpdateRequest{}, ErrData
+	}
+	return req, nil
+}

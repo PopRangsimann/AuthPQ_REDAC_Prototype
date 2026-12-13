@@ -63,10 +63,10 @@ func testCfg(n, t int, p float64) config.Protocol {
 		WR: config.Duration(time.Minute), DeltaClk: config.Duration(time.Second),
 		BMin: 1, BMax: 64, TMax: config.Duration(10 * time.Second), WLambda: config.Duration(10 * time.Second),
 		LockTimeout: config.Duration(30 * time.Second), Transitions: config.TransitionsPerBatch,
-		Sources: map[string]string{},
+		Scheme: config.ProtocolAuthPQ, Sources: map[string]string{},
 	}
 	for _, k := range []string{"n", "t", "p", "delta_s", "delta_net", "w_r", "delta_clk",
-		"b_min", "b_max", "t_max", "w_lambda", "lock_timeout", "transitions"} {
+		"b_min", "b_max", "t_max", "w_lambda", "lock_timeout", "transitions", "scheme"} {
 		c.Sources[k] = "functional test value"
 	}
 	return c

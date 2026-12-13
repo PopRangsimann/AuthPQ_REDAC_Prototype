@@ -106,6 +106,11 @@ func StateMessage(b uint64, mr Digest, v uint64) Digest {
 	return hash.Tagged(hash.TagST, u(b), mr[:], u(v))
 }
 
+// TxStateMessage is the message of a per-transaction chameleon hash (baselines B-Liu and B-Xue,
+// docs/baselines.md): H(TX-ST ‖ I_i ‖ D_i ‖ RID). The anchored message has RID = 0; a
+// redaction's message names its request, so every redaction adapts to a distinct message.
+func TxStateMessage(i, d, rid Digest) Digest { return hash.Tagged(hash.TagTxST, i[:], d[:], rid[:]) }
+
 // BatchState is S_b = (b, MR_b, CH_b, r_b, v_b, e) (paper eq:batch-state).
 type BatchState struct {
 	B  uint64

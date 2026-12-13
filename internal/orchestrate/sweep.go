@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"authpq-redac/internal/baseline"
 	"authpq-redac/internal/config"
 	"authpq-redac/internal/crypto/hash"
 	"authpq-redac/internal/deploy"
@@ -296,7 +297,7 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 	hostErr := writeHost(filepath.Join(rd, "host.json"), SampleHost()) // before the programs stop
 	stopErr := c.Stop(s.stopWait)
 	logErr := errors.Join(SaveOutputs(filepath.Join(rd, "logs"), c.All()...), s.saveChainLogs(ctx, rd))
-	roundErr := writeRounds(filepath.Join(rd, "rounds.jsonl"), c.Members)
+	roundErr := writeRounds(filepath.Join(rd, "rounds.jsonl"), filepath.Join(rd, "baseline.jsonl"), c.Members)
 	return sum, errors.Join(runErr, stopErr, logErr, roundErr, hostErr)
 }
 
@@ -326,30 +327,62 @@ type policyFile struct {
 }
 
 // writeRounds collects the coordinators' round reports (one JSON line each on a member's
-// output) into one file, each tagged with the member that coordinated it.
-func writeRounds(path string, members []*Proc) error {
+// output) into one file, and baseline entry nodes' request reports into another, each tagged
+// with the member that wrote it. Other lines are log lines.
+func writeRounds(roundsPath, requestsPath string, members []*Proc) error {
+	var rounds, requests []any
+	for _, p := range members {
+		sc := bufio.NewScanner(strings.NewReader(p.Output()))
+		sc.Buffer(nil, maxLine)
+		for sc.Scan() {
+			var kind struct {
+				Kind string `json:"kind"`
+			}
+			if json.Unmarshal(sc.Bytes(), &kind) != nil {
+				continue // a log line
+			}
+			switch kind.Kind {
+			case node.KindRound:
+				var r node.RoundReport
+				if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+					return err
+				}
+				rounds = append(rounds, struct {
+					Member string           `json:"member"`
+					Report node.RoundReport `json:"report"`
+				}{p.Name, r})
+			case baseline.KindRequest:
+				var r baseline.Report
+				if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+					return err
+				}
+				requests = append(requests, struct {
+					Member string          `json:"member"`
+					Report baseline.Report `json:"report"`
+				}{p.Name, r})
+			}
+		}
+		if err := sc.Err(); err != nil {
+			return err
+		}
+	}
+	if err := writeLines(roundsPath, rounds); err != nil {
+		return err
+	}
+	if len(requests) == 0 {
+		return nil
+	}
+	return writeLines(requestsPath, requests)
+}
+
+func writeLines(path string, lines []any) error {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	enc := json.NewEncoder(f)
-	for _, p := range members {
-		sc := bufio.NewScanner(strings.NewReader(p.Output()))
-		sc.Buffer(nil, maxLine)
-		for sc.Scan() {
-			var r node.RoundReport
-			if json.Unmarshal(sc.Bytes(), &r) != nil {
-				continue // a log line, not a round report
-			}
-			if err := enc.Encode(struct {
-				Member string           `json:"member"`
-				Report node.RoundReport `json:"report"`
-			}{p.Name, r}); err != nil {
-				f.Close()
-				return err
-			}
-		}
-		if err := sc.Err(); err != nil {
+	for _, l := range lines {
+		if err := enc.Encode(l); err != nil {
 			f.Close()
 			return err
 		}

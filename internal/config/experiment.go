@@ -51,14 +51,18 @@ const (
 
 // SchemeOverrides define the ablations as settings of the full protocol (plan §3): A-NoBatch
 // authorizes one request per round, A-NoCoalesce runs one transition per request.
+// The baselines (docs/baselines.md) set the protocol the nodes run; B-Xue's single redactor
+// holds the whole key (t = 1). Their nodes do not read the AuthPQ-REDAC batching fields.
 var SchemeOverrides = map[string]map[string]any{
 	SchemeAuthPQ:     {},
 	SchemeNoBatch:    {"b_min": 1, "b_max": 1},
 	SchemeNoCoalesce: {"transitions": TransitionsPerRequest},
+	SchemeBLi:        {"scheme": SchemeBLi},
+	SchemeBLiu:       {"scheme": SchemeBLiu},
+	SchemeBXue:       {"scheme": SchemeBXue, "t": 1},
 }
 
-// Implemented reports whether scheme can be run. The baselines are added in M6 once their
-// models (docs/baselines.md) are confirmed.
+// Implemented reports whether scheme can be run.
 func Implemented(scheme string) bool { _, ok := SchemeOverrides[scheme]; return ok }
 
 var experimentFields = []string{"name", "env", "seed", "repeats", "warmup", "window", "drain",

@@ -509,7 +509,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M3 | Protocol on an in-memory ledger | Phases 1–4 against an in-memory ledger with the same `lock / submitShare / finalize / expire` interface; first micro-benchmark table; early E2a and E3(a) numbers to check the design | ✅ Done 2026-12-11 |
 | M4 | Besu network | Docker Compose (4 QBFT validators), genesis script, `BatchRegistry` contract + tests, verification sidecars with attestations, payload stores | ✅ Done 2026-12-11, in one process (sidecars' network endpoint and persistent store move to M5) |
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
-| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
+| M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | ✅ Done 2026-12-13: ablations 2026-12-12; baselines B-Li, B-Liu, B-Xue built and tested on the approved models (Q3 approved 2026-12-13; implementation choices I1–I9 in `docs/baselines.md`) |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
@@ -888,6 +888,25 @@ measured vs E|Ω_r|: 767 vs 741 (s = 0), 720 vs 707 (0.4), 628 vs 580 (0.8), 506
 342 vs 318 with 25 batches; A-NoCoalesce 1,000 throughout. Gas per redaction, AuthPQ-REDAC vs
 A-NoCoalesce: 2.65 M vs 3.24 M (s = 0), 2.58 vs 3.64 (0.4), 2.15 vs 3.36 (0.8), 1.75 vs 2.91
 (1.2), 1.21 vs 3.44 (25 batches): 1.2–2.8× lower.
+
+**M6, baselines, 2026-12-13.** B-Li, B-Liu and B-Xue are built in `internal/baseline` on the
+approved models (`docs/baselines.md`), with the contract's `updateBatch` and `updateTx`, the
+sidecars' `attest_update` and a `scheme` field in the protocol configuration (B-Xue sets t = 1).
+Tests pass on the in-memory ledger, on Besu, and as separate programs through the runner
+(`TestSweepBaselines`). The measured chameleon-hash work per request equals the model's summary
+table: B-Li t + 1 PartAdapt and t + 1 Combine, B-Liu t and 1, B-Xue 1 and 1 (also checked in a
+pilot-size debug run, n = 7, t = 5: 5.9/5.9, 5.25/1.05, 1.02/1.02 per redaction, the remainder
+from requests crossing the window's edges). Nine implementation details the models left open
+are listed for review as I1–I9 in `docs/baselines.md`.
+
+38. **Debug run at pilot size, 2 req/s, R = 1 (not for the paper).** Every request finalized for
+    all three; median step times: entry check 0.2 ms, staging 72 ms, approvals 0.6 ms (B-Li,
+    B-Liu), adaptation 11.5 ms (B-Li, t + 1 participants all-to-all), 7.8 ms (B-Liu), 6.7 ms
+    (B-Xue), ledger write 0.72–0.78 s. Gas per redaction ≈ 1.37–1.46 M for all three (one
+    transaction carrying the 53 KB randomness), against 1.75–2.65 M for AuthPQ-REDAC in the E3
+    pilot: the baselines put neither a lock nor t shares on the chain, and coalescing at
+    m = 64 over 100 batches does not recover that. This is a real result for the paper (on-chain
+    shares, decision D7) and is to be confirmed in the six-scheme pilots.
 
 ---
 

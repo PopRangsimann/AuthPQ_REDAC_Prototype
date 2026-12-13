@@ -1,8 +1,9 @@
 # Baseline models (decision D5)
 
-How each comparison scheme is rebuilt for the experiments. Draft for the authors' review: each
-step cites the section and printed page of the scheme's paper (`papers/`). Nothing here is
-implemented until the authors confirm it.
+How each comparison scheme is rebuilt for the experiments. Each step cites the section and
+printed page of the scheme's paper (`papers/`). The authors approved these models, including
+every **[choice]**, on 2026-12-13; they are implemented in `internal/baseline` (see
+"Implementation" at the end).
 
 ## Rules applied to every baseline
 
@@ -138,6 +139,31 @@ authorization work per request (AVC, BAC, spot checks, share checks) and more le
 transactions per transition, and recovers it by sharing one BAC and one transition among
 many requests.
 
+## Implementation (2026-12-13)
+
+Code: `internal/baseline` (nodes and the validators' check), the contract's `updateBatch` and
+`updateTx` (`contracts/BatchRegistry.sol`), `ledger.UpdateRequest`, and the sidecars'
+`attest_update`. Tests: `test/attacks/baselines_test.go` (each scheme end to end, with its
+chameleon-hash work per request checked against the summary table above, and forged updates
+refused) on the in-memory ledger and on Besu; `test/process` `TestSweepBaselines` (each scheme as
+separate programs through the runner).
+
+Building them needed a few details the models above leave open. Each follows rule 3 (the
+cheaper option for the baseline) unless marked otherwise, and is listed here for the authors'
+review:
+
+| # | Detail | Choice | Effect |
+|---|---|---|---|
+| I1 | B-Li: which node is P | Fixed per block: node (b mod n) + 1, which runs one block's redactions one after another. Round-robin P (as in the B-Li table) would let two nodes redact one block at once; the contract's version check would then refuse one and it would start again | **[choice]** cheaper: no conflicting attempts |
+| I2 | B-Li: how many approvals P waits for | P continues with the first t approvals to arrive; the other n − t − 1 nodes still check the request | **[choice]** cheaper than waiting for all |
+| I3 | Requests already overtaken | No freshness check: a redaction applies to the transaction's content when it runs, and no request is sent back. AuthPQ-REDAC's freshness gate (Phase 3) has no counterpart in the three papers | **[choice]** cheaper: no resubmissions |
+| I4 | Per-transaction randomness (B-Liu, B-Xue) | Every transaction of a batch is anchored with the batch's r⁰ instead of its own (53,248 B each). Adaptation and verification do exactly the same work; only the unmeasured anchoring is smaller | Simulation shortcut: no effect on measured cost |
+| I5 | Per-transaction hash values (B-Liu, B-Xue) | Nodes of these schemes hold h_tx as the Merkle leaf; the prototype's ledger does not, so each sidecar computes all of them once before the measurement (`Prepare`) | No effect on measured cost |
+| I6 | B-Liu: who takes part | The receiving redactor (the CA) and the t − 1 redactors after it in node order. Two message rounds: agreement (each checks the request), then partials | As approved; the participants are fixed so no extra invitations are sent |
+| I7 | B-Xue: the request's own signature | The redactor checks the credential and the policy (the stand-in for ABE decryption) but not the request's ML-DSA signature: in [32] the redactor is the requester | **[choice]** cheaper: one verification, as in the summary table |
+| I8 | `updateTx` on the chain | No version check (redactions of different transactions do not conflict) and no replay protection | **[choice]** cheaper |
+| I9 | E2 for the baselines | Authorization time per request = entry check + approval round (B-Li steps 1 and 3; B-Liu step 1), the counterpart of AuthPQ-REDAC's snapshot-to-BAC time per request. Staging, queueing, adaptation and the ledger write are excluded for every scheme | Same definition for all |
+
 ## Questions for the authors
 
 - **Q1, decided 2026-12-11:** [1]'s one-redaction-per-block rule is not enforced (see B-Li).
@@ -146,8 +172,9 @@ many requests.
   next member. Implemented in `internal/cluster/coordinator.go` (`collectShares`) and tested
   (`test/attacks/shares_test.go`). The paper's Phase 4 Step 3 says "Each member submits
   (δ, τ) to the PBN" and must change (plan §11, item 6c).
-- **Q3, open:** do the models above match your reading of [1], [26] and [32], in particular
-  the **[choice]** items? Rechecked against the three papers on 2026-12-13: every step and
+- **Q3, decided 2026-12-13: approved**, including every **[choice]** item. Earlier question:
+  do the models above match your reading of [1], [26] and [32], in particular the
+  **[choice]** items? Rechecked against the three papers on 2026-12-13: every step and
   page reference matches; four details were corrected (B-Liu: where the request comes from, the
   CA as a marked choice and the dropped message round, the signature check per sidecar; B-Xue:
   the TR's long-term key).

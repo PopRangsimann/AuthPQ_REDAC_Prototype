@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"authpq-redac/internal/config"
 	"authpq-redac/internal/crypto/sig"
 	"authpq-redac/internal/deploy"
 	"authpq-redac/internal/ledger/besu"
@@ -21,11 +22,12 @@ import (
 // (registrations), the credential issuer, data owners (Phase 1 Steps 3-4) and requesters
 // (Phase 2 Step 1). The harness (M7) drives the deployment through it.
 type Client struct {
-	E      Env
-	L      *besu.Ledger // reads the chain; sends from the admin account
-	Issuer roles.Issuer
-	VPS    rpc.RemoteVPS
-	Stores []payload.Store // every node's store: members', then sidecars'
+	E       Env
+	L       *besu.Ledger // reads the chain; sends from the admin account
+	Issuer  roles.Issuer
+	VPS     rpc.RemoteVPS
+	Entries []rpc.RemoteEntry // baselines: Entries[k-1] submits to member k's baseline node
+	Stores  []payload.Store   // every node's store: members', then sidecars'
 
 	mu    sync.Mutex
 	nextB uint64
@@ -56,6 +58,9 @@ func OpenClient(ctx context.Context, e Env, keyDir string) (*Client, error) {
 	c := &Client{E: e, L: l, Issuer: roles.Issuer{ID: e.D.IssuerID, SK: isk},
 		VPS:    rpc.RemoteVPS{C: e.client(e.Topo.VPS.Listen), Timeout: e.Topo.WriteTimeout.D()},
 		Stores: e.remoteStores(0, nil)}
+	for _, m := range e.Topo.Members {
+		c.Entries = append(c.Entries, rpc.RemoteEntry{C: e.client(m.Listen), Timeout: e.Topo.WriteTimeout.D()})
+	}
 	for { // batches already anchored keep their numbers
 		if _, _, err := l.Batch(c.nextB); err != nil {
 			break
@@ -109,4 +114,31 @@ func (c *Client) Close() error {
 		}
 	}
 	return errors.Join(append(errs, c.L.Rep.Err())...)
+}
+
+// Submit sends attempt sr of request i, on a transaction of batch b, to where the scheme takes
+// requests: the VPS (AuthPQ-REDAC), or a baseline entry node. B-Li's node P is fixed per block,
+// (b mod n) + 1, so that one block's redactions do not conflict (docs/baselines.md, B-Li);
+// B-Liu's and B-Xue's requests go round-robin, to node (i mod n) + 1.
+func (c *Client) Submit(i int, b uint64, sr wire.SignedRequest, content payload.Content, cred wire.Credential) (rpc.SubmitResp, error) {
+	switch c.E.Cfg.Scheme {
+	case config.ProtocolAuthPQ:
+		return c.VPS.Submit(sr, content, cred)
+	case config.SchemeBLi:
+		return c.Entries[b%uint64(len(c.Entries))].Submit(sr, content, cred)
+	default:
+		return c.Entries[i%len(c.Entries)].Submit(sr, content, cred)
+	}
+}
+
+// PrepareSidecars has every sidecar compute the per-transaction chameleon hashes (B-Liu,
+// B-Xue), after anchoring and before the measurement.
+func (c *Client) PrepareSidecars(ctx context.Context) error {
+	errs := make([]error, len(c.E.Topo.Sidecars))
+	var wg sync.WaitGroup
+	for i, sc := range c.E.Topo.Sidecars {
+		wg.Go(func() { errs[i] = rpc.RemoteAttestor{C: c.E.client(sc.Listen)}.Prepare(ctx) })
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

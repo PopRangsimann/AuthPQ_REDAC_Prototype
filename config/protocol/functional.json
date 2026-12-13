@@ -24,7 +24,9 @@
     "t_max": "functional placeholder: short, so the test's few requests are proposed promptly; set by calibration in M7 (plan §8)",
     "w_lambda": "functional placeholder; set by calibration in M7 (plan §8)",
     "lock_timeout": "functional placeholder, a whole number of seconds (the contract counts seconds); derived from share-collection time in M7 (plan §8)",
-    "transitions": "the paper's protocol: one coalesced transition per touched batch (Phase 4 Step 2)"
+    "transitions": "the paper's protocol: one coalesced transition per touched batch (Phase 4 Step 2)",
+    "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
   },
-  "transitions": "per_batch"
+  "transitions": "per_batch",
+  "scheme": "authpq"
 }

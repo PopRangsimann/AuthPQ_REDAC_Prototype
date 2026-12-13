@@ -84,9 +84,12 @@ def load_runs(exp: Path):
         s = rec["summary"]
         ws, we = parse_time(s["window_start"]), parse_time(s["window_end"])
         rounds = [json.loads(l)["report"] for l in (rd / "rounds.jsonl").read_text().splitlines() if l]
+        # Baseline entry nodes' per-request reports (docs/baselines.md); none for AuthPQ-REDAC.
+        bf = rd / "baseline.jsonl"
+        breqs = [json.loads(l)["report"] for l in bf.read_text().splitlines() if l] if bf.exists() else []
         runs.append(dict(dir=rd, point=rec["task"]["point"], scheme=rec["task"]["scheme"],
                          repeat=rec["task"]["repeat"], over=rec.get("point", {}), cfg=cfg, wl=wl,
-                         summary=s, ws=ws, we=we, rounds=rounds))
+                         summary=s, ws=ws, we=we, rounds=rounds, breqs=breqs))
     if failed:
         print(f"{exp.name}: skipped {len(failed)} failed run(s): {', '.join(failed)}", file=sys.stderr)
     return x, runs
@@ -94,6 +97,15 @@ def load_runs(exp: Path):
 
 def in_window(r, run, key="start"):
     return run["ws"] <= parse_time(r[key]) < run["we"]
+
+
+def is_baseline(run):
+    return run["cfg"]["scheme"] != "authpq"
+
+
+def window_breqs(run, key="start"):
+    """A baseline's requests in the window that were written to the ledger (no error)."""
+    return [r for r in run["breqs"] if in_window(r, run, key) and not r.get("error")]
 
 
 def window_rounds(run, key="start"):
@@ -185,6 +197,15 @@ def errbar(ax, xs, ys, es, scheme, hollow=None, **kw):
                     linestyle="none", zorder=4)
 
 
+# At most this many legend entries per row above a two-panel column figure: six labels of
+# "AuthPQ-REDAC" width do not fit in 3.5 in at the legend's font size.
+LEGEND_MAX_COLS = 3
+
+
+def legend_cols(labels):
+    return min(len(labels), LEGEND_MAX_COLS)
+
+
 def caveat(fig, x, runs, *notes):
     """One footnote line under both panels: environment, repeats, and any reading notes. Laid out
     by the constrained-layout engine, so it never overlaps the axis labels."""
@@ -192,6 +213,8 @@ def caveat(fig, x, runs, *notes):
     parts = [f"{x['env']}, R = {len(reps)}"]
     if x["env"] != "ec2":
         parts.append("local pilot, not for the paper")
+    if any(is_baseline(r) for r in runs):
+        parts.append("baselines: post-quantum re-instantiations (docs/baselines.md)")
     parts += list(notes)
     # Packed greedily into lines that fit the figure width, so no note is cut at the edges.
     width = int(fig.get_figwidth() * 72 / (FONT_PT - 2) * CAVEAT_EM_PER_PT)
@@ -243,7 +266,7 @@ def e1(exp: Path):
     a.set_xlim(left=0)
     b.set_xlim(left=0)
     handles, labels = a.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside upper center", ncol=len(labels))
+    fig.legend(handles, labels, loc="outside upper center", ncol=legend_cols(labels))
     notes = ["hollow: requests still pending, p95 of finalized only"] if any(r["pending_max"] > 0 for r in rows) else []
     if any(math.isnan(r["p95"]) for r in rows):
         notes.append("no point: no request of the window finalized")
@@ -276,11 +299,24 @@ def compute_s(r):
     return (r["propose_ns"] + r["review_ns"] + r["bac_ns"]) / NS
 
 
+def baseline_auth_s(q):
+    """A baseline's authorization of one request: the entry node's check plus the approval
+    round (B-Li step 3, B-Liu step 1), the counterpart of compute_s / m. Staging, queueing,
+    adaptation and the ledger write are excluded, as they are for AuthPQ-REDAC."""
+    return (q["check_ns"] + q["approve_ns"]) / NS
+
+
 def e2_rows(runs):
     rows, short = [], 0
     for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
         per_batch, per_req, spot, scan, queued, nrounds = [], [], [], [], [], []
         for r in rs:
+            if is_baseline(r):
+                bq = window_breqs(r)
+                nrounds.append(len(bq))
+                if bq:
+                    per_req.append(statistics.median(baseline_auth_s(q) for q in bq))
+                continue
             ar = auth_rounds(r)
             short += len([q for q in window_rounds(r) if q["m"] != r["cfg"]["b_max"]])
             nrounds.append(len(ar))
@@ -296,6 +332,8 @@ def e2_rows(runs):
         row = dict(point=pt, scheme=sc, m=c["b_max"], n=c["n"], t=c["t"], p=c["p"],
                    delta_s=parse_duration(c["delta_s"]), repeats=len(rs), rounds_min=min(nrounds),
                    procs=busy_processes(rs[0]), cores=host_cores(rs[0]))
+        if sc != "authpq" and not is_baseline(rs[0]):
+            continue  # the ablations are not part of E2
         row["per_batch_s"], row["per_batch_ci"] = mean_ci(per_batch)
         row["per_req_s"], row["per_req_ci"] = mean_ci(per_req)
         row["spot_wait_s"], _ = mean_ci(spot)
@@ -356,6 +394,15 @@ def e2(exp_a: Path, exp_b: Path):
     if len(ds) == 1:
         d = ds.pop()
         a.plot(ms, [d / m * 1e3 for m in ms], color=INK2, linestyle="--", linewidth=0.7, label=r"$\Delta_S$ / m (wait)")
+    # Reference, same unit: the baselines authorize each request alone, so their cost does not
+    # depend on m; measured in E2b at E2a's committee size.
+    n_a = rows_a[0]["n"]
+    for sc in ("b-li", "b-liu"):
+        ref = [r for r in rows_b if r["scheme"] == sc and r["n"] == n_a and not math.isnan(r["per_req_s"])]
+        if ref:
+            label, color, _ = SCHEMES[sc]
+            a.plot(ms, [ref[0]["per_req_s"] * 1e3] * len(ms), color=color, linestyle=":", linewidth=0.9,
+                   label=label, zorder=2)
     a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
           title="(a) Per request, n = %d" % rows_a[0]["n"])
     # Headroom above the highest curve (two decades on the log axis) so the legend sits clear of the data.
@@ -363,18 +410,20 @@ def e2(exp_a: Path, exp_b: Path):
     a.set_ylim(lo, 10 ** (math.ceil(math.log10(hi)) + 2))
     a.legend(loc="upper right")
 
+    # Per request for every scheme (AuthPQ-REDAC: one batch's authorization / m), so the
+    # baselines, which authorize requests one at a time, share the axis.
     for sc in SCHEMES:
         rs = sorted((r for r in rows_b if r["scheme"] == sc), key=lambda r: r["n"])
         if rs:
-            errbar(b, [r["n"] for r in rs], [r["per_batch_s"] * 1e3 for r in rs],
-                   [r["per_batch_ci"] * 1e3 for r in rs], sc,
+            errbar(b, [r["n"] for r in rs], [r["per_req_s"] * 1e3 for r in rs],
+                   [r["per_req_ci"] * 1e3 for r in rs], sc,
                    hollow=[r["procs"] > r["cores"] for r in rs])
-    # Log axis: per-batch time spans orders of magnitude once the host is oversubscribed.
-    b.set(xlabel="Committee size n", ylabel="Per-batch auth. (ms)", title="(b) Per batch, m = %d" % rows_b[0]["m"],
-          yscale="log")
+    # Log axis: the time spans orders of magnitude once the host is oversubscribed.
+    b.set(xlabel="Committee size n", ylabel="Per-request auth. (ms)",
+          title="(b) Per request, m = %d" % rows_b[0]["m"], yscale="log")
     b.set_xticks(sorted({r["n"] for r in rows_b}))
     if len({r["scheme"] for r in rows_b}) > 1:
-        b.legend(loc="upper left")
+        b.legend(loc="upper left", fontsize=FONT_PT - 2)
     notes = []
     if any(r["procs"] > r["cores"] for r in rows_b):
         notes.append("hollow: n > CPU cores of this host, so members queue for a core")
@@ -404,6 +453,24 @@ def e3(exp: Path):
     for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
         per = []
         for r in rs:
+            if is_baseline(r):
+                bq = window_breqs(r)
+                ended = len(window_breqs(r, "end"))
+                if not bq or not ended:
+                    continue
+                c = counters(r)
+                updates = c["txs"].get("updateBatch", 0) + c["txs"].get("updateTx", 0)
+                per.append(dict(
+                    adapt_per_k=1000 * updates / ended, expected_per_k=float("nan"), omega_over_m=float("nan"),
+                    deferred=0, gas_per=sum(c["gas"].values()) / ended, gas_lock=0.0, gas_shares=0.0,
+                    gas_finalize=0.0, txs_per=sum(c["txs"].values()) / ended,
+                    calldata_per=sum(c["calldata"].values()) / ended,
+                    merkle_per=c["ops"]["merkle_node_hash"] / ended,
+                    partadapt_per=c["ops"]["pqch_partadapt"] / ended,
+                    verifyshare_per=c["ops"]["pqch_verifyshare"] / ended,
+                    combine_per=c["ops"]["pqch_combine"] / ended,
+                    cpu_per=c["cpu_s"] / ended, rounds=0, executed=len(bq)))
+                continue
             wr = [q for q in window_rounds(r) if q["executed"] > 0]
             executed = sum(q["executed"] for q in wr)
             if not executed:
@@ -467,7 +534,7 @@ def e3(exp: Path):
     a.set_ylim(bottom=0)
     b.set_ylim(bottom=0)
     handles, labels = a.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside upper center", ncol=len(labels))
+    fig.legend(handles, labels, loc="outside upper center", ncol=legend_cols(labels))
     notes = [f"hollow: N_batches = {sens[0]['n_batches']} (base {base_n})"] if sens else []
     caveat(fig, x, runs, *notes)
     d = out_dir(x)

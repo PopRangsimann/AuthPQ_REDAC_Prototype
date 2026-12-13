@@ -56,9 +56,18 @@ type Protocol struct {
 	// default, so a configuration cannot switch coalescing off by omission.
 	Transitions string `json:"transitions"`
 
+	// Scheme is the protocol the nodes run: ProtocolAuthPQ (the paper, including its
+	// ablations) or one of the baselines (docs/baselines.md), set per scheme by SchemeOverrides.
+	Scheme string `json:"scheme"`
 	// Sources maps every field's JSON name to where its value comes from (plan §8).
 	Sources map[string]string `json:"sources"`
 }
+
+// Baseline reports whether the nodes run a comparison scheme rather than the paper's protocol.
+func (p Protocol) Baseline() bool { return p.Scheme != ProtocolAuthPQ }
+
+// PerTx reports whether the scheme's chameleon hash is per transaction (B-Liu, B-Xue).
+func (p Protocol) PerTx() bool { return p.Scheme == SchemeBLiu || p.Scheme == SchemeBXue }
 
 // The values of Transitions.
 const (
@@ -66,13 +75,16 @@ const (
 	TransitionsPerRequest = "per_request"
 )
 
+// ProtocolAuthPQ is Scheme for the paper's protocol and its ablations.
+const ProtocolAuthPQ = SchemeAuthPQ
+
 // byzantineFactor is the 3 in n ≥ 3f + 1.
 // Source: paper Section III-A (Byzantine committee bound).
 const byzantineFactor = 3
 
 // fields lists the JSON names that must have a source.
 var fields = []string{"n", "t", "p", "delta_s", "delta_net", "w_r", "delta_clk",
-	"b_min", "b_max", "t_max", "w_lambda", "lock_timeout", "transitions"}
+	"b_min", "b_max", "t_max", "w_lambda", "lock_timeout", "transitions", "scheme"}
 
 // Validate checks the structural constraints the paper places on the parameters.
 func (p Protocol) Validate() error {
@@ -82,7 +94,11 @@ func (p Protocol) Validate() error {
 		return errors.New("config: n must be positive")
 	case p.T < 1 || p.T > p.N:
 		return errors.New("config: t must be in [1, n]")
-	case p.T < p.N-f:
+	case p.Scheme != ProtocolAuthPQ && p.Scheme != SchemeBLi && p.Scheme != SchemeBLiu && p.Scheme != SchemeBXue:
+		return fmt.Errorf("config: unknown scheme %q", p.Scheme)
+	case p.Scheme == SchemeBXue && p.T != 1:
+		return errors.New("config: B-Xue has one redactor holding the whole key: t must be 1 (docs/baselines.md)")
+	case p.Scheme != SchemeBXue && p.T < p.N-f:
 		return fmt.Errorf("config: t = %d is below n − f = %d", p.T, p.N-f)
 	case p.SpotCheckRate < 0 || p.SpotCheckRate > 1:
 		return errors.New("config: p must be in [0, 1]")

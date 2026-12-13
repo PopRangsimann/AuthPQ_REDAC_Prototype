@@ -20,6 +20,7 @@
     "w_lambda": "10s",
     "lock_timeout": "30s",
     "transitions": "per_batch",
+    "scheme": "authpq",
     "sources": {
       "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the value for E1 and E3 is fixed before the EC2 runs",
       "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
@@ -33,7 +34,8 @@
       "t_max": "pilot placeholder; set by calibration (plan §8)",
       "w_lambda": "pilot placeholder; set by calibration (plan §8)",
       "lock_timeout": "pilot placeholder, a whole number of seconds; derived from the measured share-collection time (plan §8)",
-      "transitions": "the paper's protocol: one coalesced transition per touched batch"
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
     }
   },
   "workload": {

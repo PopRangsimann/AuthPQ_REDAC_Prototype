@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"authpq-redac/internal/baseline"
 	"authpq-redac/internal/clock"
 	"authpq-redac/internal/cluster"
 	"authpq-redac/internal/config"
@@ -166,7 +167,7 @@ func RunSidecar(ctx context.Context, e Env, key deploy.Key, dataDir string) erro
 		return err
 	}
 	defer store.Close()
-	svc := sidecar.NewService(rep, sidecar.Verifier{S: e.Scheme, Staged: store}, acct)
+	svc := sidecar.NewService(rep, sidecar.Verifier{S: e.Scheme, Staged: store, TxCH: &baseline.TxHashes{}}, acct)
 	if _, err := e.listen(ctx, ep.Listen, func(s *transport.Server) {
 		rpc.ServeSidecar(s, svc)
 		rpc.ServeMetrics(s, nil)
@@ -217,6 +218,7 @@ func RunVPS(ctx context.Context, e Env, key deploy.Key) error {
 
 // RoundReport is one line of a member's round log (JSON), written when it coordinated a round.
 type RoundReport struct {
+	Kind        string        `json:"kind"`  // KindRound
 	Start       time.Time     `json:"start"` // wall clock: the coordinator proposed (Authorize began)
 	End         time.Time     `json:"end"`   // wall clock: the round was finalized or failed
 	Round       uint64        `json:"round"`
@@ -240,6 +242,9 @@ type RoundReport struct {
 	Finalize    time.Duration `json:"finalize_ns"`
 	Err         string        `json:"error,omitempty"`
 }
+
+// KindRound marks a RoundReport line; baseline nodes write baseline.KindRequest lines.
+const KindRound = "round"
 
 const mAdvance = "member.advance"
 
@@ -317,6 +322,13 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		}
 	})
 
+	if e.Cfg.Baseline() {
+		err := runBaseline(ctx, e, k, share, l, store, log)
+		payMu.Lock()
+		defer payMu.Unlock()
+		return errors.Join(append(payErrs, err, l.Rep.Err(), store.Err())...)
+	}
+
 	var peers []roles.Peer
 	var remotes []rpc.RemotePeer
 	for j, ep := range e.Topo.Members {
@@ -363,7 +375,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		if err == nil {
 			err = co.Execute(&res)
 		}
-		rep := RoundReport{Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
+		rep := RoundReport{Kind: KindRound, Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
 			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
 			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
 			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
@@ -386,6 +398,38 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	payMu.Lock()
 	defer payMu.Unlock()
 	return errors.Join(append(payErrs, l.Rep.Err(), store.Err())...)
+}
+
+// runBaseline runs member k as node k of a baseline scheme (docs/baselines.md) until ctx
+// ends: it serves the baseline methods and its store, and writes one JSON line per request it
+// was the entry node for.
+func runBaseline(ctx context.Context, e Env, k int, share pqch.Share, l *besu.Ledger, store payload.Store, log io.Writer) error {
+	n := &baseline.Node{Scheme: e.Cfg.Scheme, K: uint64(k), N: e.Cfg.N, T: e.Cfg.T, S: e.Scheme, Share: share, L: l,
+		Stores: e.remoteStores(k, store), Pols: e.D.PolicyLookup(), Timeout: e.Topo.CallTimeout.D(),
+		RetryFor: e.Cfg.LockTimeout.D()}
+	for j, ep := range e.Topo.Members {
+		if j+1 == k {
+			n.Peers = append(n.Peers, baseline.LocalPeer{N: n})
+			continue
+		}
+		n.Peers = append(n.Peers, rpc.RemoteBaseline{C: e.client(ep.Listen)})
+	}
+	var mu sync.Mutex
+	enc := json.NewEncoder(log)
+	n.Report = func(r baseline.Report) {
+		mu.Lock()
+		defer mu.Unlock()
+		_ = enc.Encode(r)
+	}
+	if _, err := e.listen(ctx, e.Topo.Members[k-1].Listen, func(s *transport.Server) {
+		rpc.ServeBaseline(s, n)
+		rpc.ServeStore(s, store)
+		rpc.ServeMetrics(s, ledgerStats(l))
+	}); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
 }
 
 // untilOldestDue is how long until the oldest held request reaches T_max (when a batch below

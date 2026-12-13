@@ -61,6 +61,7 @@ contract BatchRegistry {
     event ShareSubmitted(uint64 indexed b, bytes32 indexed ct, uint32 k, bytes partialShare, bytes tau);
     event Finalized(uint64 indexed b, uint64 vNew, bytes32 ct, bytes32 mrNew, bytes32 rHash, bytes data);
     event Expired(uint64 indexed b, uint64 v, bytes32 ct);
+    event Updated(uint64 indexed b, uint64 vNew, bool perTx, bytes32 mrNew, bytes32 rHash, bytes data);
 
     // ---------------------------------------------------------------- errors
 
@@ -218,6 +219,49 @@ contract BatchRegistry {
         requireQuorum(digest, attestations);
         emit Expired(b, l.v, l.ct);
         delete locks[b];
+    }
+
+    // ---------------------------------------------------------------- baselines
+
+    /// The comparison schemes' redaction (docs/baselines.md, rule 6): one transaction per
+    /// redaction, accepted with a quorum of sidecar attestations, without a lock or on-chain
+    /// shares. Block-level (B-Li, Scheme [1]): the batch's version must be current, and S_b
+    /// becomes (MR_b', r_b'). data carries the change tuple and r_b'.
+    function updateBatch(
+        uint64 b,
+        uint64 v,
+        bytes32 mrNew,
+        bytes32 rHash,
+        bytes calldata data,
+        bytes[] calldata attestations
+    ) external {
+        Batch storage bt = batches[b];
+        if (!bt.exists) revert Unknown();
+        if (bt.v != v) revert VersionMismatch();
+        if (locks[b].active) revert LockActive();
+        bytes32 digest = keccak256(
+            abi.encode("AuthPQ-REDAC/update-batch", block.chainid, address(this), b, v, mrNew, rHash, keccak256(data))
+        );
+        requireQuorum(digest, attestations);
+        bt.mr = mrNew;
+        bt.rHash = rHash;
+        bt.v = v + 1;
+        bt.e = epoch;
+        emit Updated(b, v + 1, false, mrNew, rHash, data);
+    }
+
+    /// Per-transaction chameleon hash (B-Liu, Scheme [26]; B-Xue, Scheme [32]): the Merkle leaf
+    /// is the transaction's chameleon hash, which a redaction keeps, so MR_b and r_b do not
+    /// change; data carries the change tuple and the transaction's new randomness. There is no
+    /// version check, because redactions of different transactions do not conflict, and no
+    /// replay protection (docs/baselines.md, B-Liu and B-Xue: the cheaper option).
+    function updateTx(uint64 b, bytes calldata data, bytes[] calldata attestations) external {
+        Batch storage bt = batches[b];
+        if (!bt.exists) revert Unknown();
+        bytes32 digest = keccak256(abi.encode("AuthPQ-REDAC/update-tx", block.chainid, address(this), b, keccak256(data)));
+        requireQuorum(digest, attestations);
+        bt.v += 1;
+        emit Updated(b, bt.v, true, bt.mr, bt.rHash, data);
     }
 
     // ---------------------------------------------------------------- views

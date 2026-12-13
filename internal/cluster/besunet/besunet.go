@@ -6,6 +6,7 @@
 package besunet
 
 import (
+	"authpq-redac/internal/baseline"
 	"context"
 	"crypto/ecdsa"
 	"errors"
@@ -113,7 +114,7 @@ func (n *Net) Open(o cluster.Options) (cluster.Backend, error) {
 		if err != nil {
 			return fail(err)
 		}
-		s := sidecar.NewService(rep, sidecar.Verifier{S: o.Scheme, Staged: payload.NewMemory()}, k)
+		s := sidecar.NewService(rep, sidecar.Verifier{S: o.Scheme, Staged: payload.NewMemory(), TxCH: &baseline.TxHashes{}}, k)
 		n.Sidecars = append(n.Sidecars, s)
 		attestors = append(attestors, s)
 	}

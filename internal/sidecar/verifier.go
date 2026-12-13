@@ -1,6 +1,7 @@
 package sidecar
 
 import (
+	"authpq-redac/internal/baseline"
 	"authpq-redac/internal/crypto/pqch"
 	"authpq-redac/internal/ledger"
 	"authpq-redac/internal/payload"
@@ -14,6 +15,7 @@ import (
 type Verifier struct {
 	S      *pqch.Scheme
 	Staged payload.Store
+	TxCH   *baseline.TxHashes // per-transaction chameleon hashes (baselines); nil computes them
 }
 
 func (v Verifier) CheckShare(ep ledger.Epoch, lk ledger.Lock, _ wire.BatchState, anc wire.Anchored, sh wire.Share) error {
@@ -24,4 +26,12 @@ func (v Verifier) CheckFinalize(ep ledger.Epoch, lk ledger.Lock, st wire.BatchSt
 	return phase4.CheckFinalize(v.S, ep, lk, st, req, v.Staged)
 }
 
-var _ ledger.Verifier = Verifier{}
+// CheckUpdate checks a baseline redaction (docs/baselines.md, rule 6).
+func (v Verifier) CheckUpdate(us ledger.UpdateState, req ledger.UpdateRequest) error {
+	return baseline.CheckUpdate(v.S, v.TxCH, us, req, v.Staged)
+}
+
+var (
+	_ ledger.Verifier       = Verifier{}
+	_ ledger.UpdateVerifier = Verifier{}
+)

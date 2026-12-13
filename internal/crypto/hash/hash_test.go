@@ -84,7 +84,7 @@ func TestHUnambiguous(t *testing.T) {
 
 // TestTaggedSeparation checks that different tags give different hashes of the same data.
 func TestTaggedSeparation(t *testing.T) {
-	tags := []string{TagST, TagNoPQZK, TagAuth, TagBID, TagBatchAuth, TagCHG, TagTrans, TagShare}
+	tags := []string{TagST, TagNoPQZK, TagAuth, TagBID, TagBatchAuth, TagCHG, TagTrans, TagShare, TagTxST}
 	seen := map[Digest]string{}
 	for _, tag := range tags {
 		d := Tagged(tag, []byte("same input"))

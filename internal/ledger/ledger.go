@@ -71,6 +71,54 @@ type Finalized struct {
 	TIDs   []string // TIDs[i] is the transaction at Tuples[i].Pos
 }
 
+// UpdateMode is how a baseline redaction changes a batch (docs/baselines.md, rule 6).
+type UpdateMode uint8
+
+const (
+	// UpdateBatch: the chameleon hash is on the batch (B-Li, Scheme [1]); S_b becomes
+	// (MR_b', r_b') at version v_b + 1, and v_b must be current.
+	UpdateBatch UpdateMode = iota + 1
+	// UpdateTx: the chameleon hash is on the transaction (B-Liu, Scheme [26]; B-Xue, Scheme
+	// [32]); the Merkle leaf is that hash, so MR_b and r_b do not change. No version check.
+	UpdateTx
+)
+
+// UpdateRequest is one baseline redaction: one change tuple in one ledger transaction, with
+// no lock and no on-ledger shares.
+type UpdateRequest struct {
+	Mode  UpdateMode
+	B     uint64
+	V     uint64      // UpdateBatch: the version the update was built on
+	MRNew wire.Digest // UpdateBatch: MR_b'
+	Tuple wire.ChangeTuple
+	RNew  pqch.Randomness     // UpdateBatch: r_b'; UpdateTx: the transaction's new randomness
+	SR    *wire.SignedRequest // B-Liu: the initiator's signed request, checked by every validator
+}
+
+// UpdateState is what a validator checks a baseline redaction against: the epoch, the batch,
+// its anchored opening, the transaction's record and its anchored content commitment D_i⁰.
+type UpdateState struct {
+	Ep  Epoch
+	St  wire.BatchState
+	Anc wire.Anchored
+	Tx  TxRecord
+	D0  wire.Digest
+	// AUKey is the registered key of req.SR's requester, if the request carries one.
+	AUKey   sig.PublicKey
+	AUKnown bool
+}
+
+// UpdateVerifier runs the checks on a baseline redaction that a contract cannot (the
+// chameleon-hash opening, the initiator's signature, the staged payload).
+type UpdateVerifier interface {
+	CheckUpdate(us UpdateState, req UpdateRequest) error
+}
+
+// Updater is a ledger that accepts baseline redactions.
+type Updater interface {
+	Update(req UpdateRequest) error
+}
+
 // Verifier runs the checks a smart contract cannot (ML-DSA, SHA3-256, C^T recomputation,
 // PQCH share verification, eq:pqch-correct, staged payloads). In M4 the validator sidecars
 // run it; the in-memory ledger calls it directly (plan §2.1, decision D6).

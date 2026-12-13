@@ -15,7 +15,8 @@ type Digest [Size]byte
 
 // Domain-separation tags, written exactly as in the paper.
 // Source: paper, Phase 1 Step 4 (ST), Phase 2 Step 2 (NO-PQZK), Phase 3 Step 3 (AUTH, BID,
-// BATCH-AUTH), Phase 4 Steps 2-3 (CHG, TRANS, SHARE).
+// BATCH-AUTH), Phase 4 Steps 2-3 (CHG, TRANS, SHARE). TX-ST is the prototype's message of a
+// per-transaction chameleon hash, used only by the baselines B-Liu and B-Xue (docs/baselines.md).
 const (
 	TagST        = "ST"
 	TagNoPQZK    = "NO-PQZK"
@@ -25,6 +26,7 @@ const (
 	TagCHG       = "CHG"
 	TagTrans     = "TRANS"
 	TagShare     = "SHARE"
+	TagTxST      = "TX-ST"
 )
 
 var calls atomic.Uint64

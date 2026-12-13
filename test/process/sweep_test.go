@@ -94,3 +94,76 @@ func TestSweep(t *testing.T) {
 		t.Fatalf("resume kept %d of %d runs:\n%s", n, len(orchestrate.Plan(x)), log.String())
 	}
 }
+
+// TestSweepBaselines runs each baseline (docs/baselines.md) once through the runner's code, as
+// separate programs on a fresh chain: every request is finalized, and each entry node's
+// request reports are collected without errors. Functional values, not a measurement.
+func TestSweepBaselines(t *testing.T) {
+	if os.Getenv(besuEnv) == "" {
+		t.Skipf("%s not set: start the Besu network (sh deploy/besu/up.sh)", besuEnv)
+	}
+	p, err := config.LoadProtocol(cfgFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := map[string]string{}
+	for _, k := range []string{"name", "env", "seed", "repeats", "warmup", "window", "drain", "schemes",
+		"points", "n_batches", "n_tx_per_batch", "payload_bytes", "n_policies", "n_requesters", "skew", "rate"} {
+		src[k] = "functional test value, not a measurement"
+	}
+	x := config.Experiment{Name: "sweep-baselines", Env: config.EnvPilot, Seed: 1, Repeats: 1,
+		Warmup: config.Duration(2 * time.Second), Window: config.Duration(6 * time.Second),
+		Drain: config.Duration(90 * time.Second), Protocol: p,
+		Workload: workload.Params{NBatches: 4, NTxPerBatch: 8, PayloadBytes: 64, NPolicies: 2, NRequesters: 2, Skew: 0.8, Rate: 1},
+		Schemes:  []string{config.SchemeBLi, config.SchemeBLiu, config.SchemeBXue},
+		Points:   []map[string]any{{"rate": 1}}, Sources: src}
+	dir := t.TempDir()
+	xf := filepath.Join(dir, "experiment.json")
+	b, _ := json.Marshal(x)
+	if err := os.WriteFile(xf, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	s := orchestrate.Sweep{Root: root, Experiment: xf, Params: paramsFile, Topology: topoFile,
+		Network: root + "/deploy/besu/qbft-config.json", Results: filepath.Join(dir, "results"), Reset: []string{"sh", "deploy/besu/up.sh"}, Log: &log}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	err = s.Run(ctx)
+	t.Log(log.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed := filepath.Join(dir, "results", config.EnvPilot, "raw", x.Name)
+	for _, task := range orchestrate.Plan(x) {
+		rd := filepath.Join(ed, task.Dir())
+		var rec orchestrate.RunRecord
+		b, _ := os.ReadFile(filepath.Join(rd, "run.json"))
+		if json.Unmarshal(b, &rec) != nil || rec.Summary == nil || rec.Summary.Finalized != rec.Summary.Scheduled ||
+			rec.Summary.Scheduled == 0 {
+			t.Errorf("%s: %s", task.Dir(), b)
+			continue
+		}
+		lines, err := os.ReadFile(filepath.Join(rd, "baseline.jsonl"))
+		if err != nil {
+			t.Errorf("%s: %v", task.Dir(), err)
+			continue
+		}
+		n := 0
+		for _, l := range strings.Split(strings.TrimSpace(string(lines)), "\n") {
+			var r struct {
+				Report struct {
+					Scheme string `json:"scheme"`
+					Err    string `json:"error"`
+				} `json:"report"`
+			}
+			if json.Unmarshal([]byte(l), &r) != nil || r.Report.Scheme != task.Scheme || r.Report.Err != "" {
+				t.Errorf("%s: report %s", task.Dir(), l)
+			}
+			n++
+		}
+		if n < rec.Summary.Finalized {
+			t.Errorf("%s: %d reports for %d finalized requests", task.Dir(), n, rec.Summary.Finalized)
+		}
+		t.Logf("%s: %d of %d finalized, %d reports", task.Dir(), rec.Summary.Finalized, rec.Summary.Scheduled, n)
+	}
+}

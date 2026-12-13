@@ -26,6 +26,7 @@ import (
 type Attestor interface {
 	AttestFinalize(ctx context.Context, data []byte) ([]byte, error)
 	AttestExpire(ctx context.Context, b uint64) ([]byte, error)
+	AttestUpdate(ctx context.Context, data []byte) ([]byte, error)
 }
 
 // TimestampUnit is the resolution of block timestamps, and so of lock timeouts.
@@ -320,6 +321,38 @@ func (l *Ledger) Expire(b uint64) error {
 	return l.sendCtx(ctx, "expire", b, sigs)
 }
 
+// Update sends a baseline redaction (docs/baselines.md, rule 6): it checks the state against
+// the replica (so callers get the same errors as from the in-memory ledger), collects a quorum
+// of sidecar attestations and sends updateBatch or updateTx.
+func (l *Ledger) Update(req ledger.UpdateRequest) error {
+	if _, err := l.Rep.Mem.UpdateState(req); err != nil {
+		return err
+	}
+	data, err := EncodeUpdate(l.S, req)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), l.Timeout)
+	defer cancel()
+	sigs, err := l.attest(ctx, func(a Attestor) ([]byte, error) { return a.AttestUpdate(ctx, data) })
+	if err != nil {
+		return fmt.Errorf("attest update: %w", err)
+	}
+	if req.Mode == ledger.UpdateTx {
+		return l.sendCtx(ctx, "updateTx", req.B, data, sigs)
+	}
+	r, err := l.S.EncodeRandomness(req.RNew)
+	if err != nil {
+		return err
+	}
+	return l.sendCtx(ctx, "updateBatch", req.B, req.V, [hash.Size]byte(req.MRNew), crypto.Keccak256Hash(r), data, sigs)
+}
+
+// UpdateState is the replica's view of a baseline redaction's state (memory.Ledger.UpdateState).
+func (l *Ledger) UpdateState(req ledger.UpdateRequest) (ledger.UpdateState, error) {
+	return l.Rep.Mem.UpdateState(req)
+}
+
 func (l *Ledger) Subscribe(f func(ledger.Finalized)) { l.Rep.Mem.Subscribe(f) }
 
 // Sync brings the replica up to the chain's current head, so reads see other processes'
@@ -339,4 +372,7 @@ func (l *Ledger) Sync() error {
 	return l.Rep.Sync(ctx)
 }
 
-var _ ledger.Ledger = (*Ledger)(nil)
+var (
+	_ ledger.Ledger  = (*Ledger)(nil)
+	_ ledger.Updater = (*Ledger)(nil)
+)

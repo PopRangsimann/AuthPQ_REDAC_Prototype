@@ -394,6 +394,8 @@ func (rep *Replica) apply(lg types.Log) error {
 		return nil
 	case "Finalized":
 		return rep.applyFinalize(new(big.Int).SetBytes(topic(0).Bytes()).Uint64(), f)
+	case "Updated":
+		return rep.applyUpdate(new(big.Int).SetBytes(topic(0).Bytes()).Uint64(), f)
 	case "Expired":
 		return m.ApplyExpire(new(big.Int).SetBytes(topic(0).Bytes()).Uint64())
 	}
@@ -462,6 +464,29 @@ func (rep *Replica) applyFinalize(b uint64, f map[string]any) error {
 		return errors.New("finalize data does not match the event")
 	}
 	return rep.Mem.Finalize(req)
+}
+
+func (rep *Replica) applyUpdate(b uint64, f map[string]any) error {
+	req, err := DecodeUpdate(rep.S, f["data"].([]byte))
+	if err != nil {
+		return err
+	}
+	perTx := f["perTx"].(bool)
+	if req.B != b || perTx != (req.Mode == ledger.UpdateTx) {
+		return errors.New("update data does not match the event")
+	}
+	if !perTx {
+		r, _ := rep.S.EncodeRandomness(req.RNew)
+		if req.V+1 != f["vNew"].(uint64) || req.MRNew != h32(f["mrNew"].([hash.Size]byte)) ||
+			crypto.Keccak256Hash(r) != common.Hash(f["rHash"].([hash.Size]byte)) {
+			return errors.New("update data does not match the event")
+		}
+	}
+	ev, err := rep.Mem.ApplyUpdate(req, f["vNew"].(uint64))
+	if err != nil {
+		return err
+	}
+	return rep.Mem.Notify(ev)
 }
 
 // WaitReceipt returns a transaction's receipt, asking for it again after every block the

@@ -35,6 +35,7 @@ var (
 	FinalizeRetries Counter // finalizations submitted again after a failure not due to the ledger's state
 	CatchUpRetries  Counter // replica catch-ups asked again after a node answered "not found"
 	TxResends       Counter // transactions accepted again after the node had dropped them
+	UpdateRetries   Counter // baseline updates submitted again after a failure not due to the ledger's state
 )
 
 // Names of the operation counters in a Snapshot.
@@ -54,6 +55,7 @@ const (
 	OpFinRetry    = "finalize_retry"
 	OpCatchUp     = "catchup_retry"
 	OpTxResend    = "tx_resend"
+	OpUpdRetry    = "update_retry"
 )
 
 // Traffic is one served method's messages.
@@ -82,6 +84,7 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpCombine: c, OpSpotCheck: SpotChecks.Load(), OpRebase: Rebases.Load(),
 		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(),
 		OpFinRetry: FinalizeRetries.Load(), OpCatchUp: CatchUpRetries.Load(), OpTxResend: TxResends.Load(),
+		OpUpdRetry: UpdateRetries.Load(),
 	}}
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {
