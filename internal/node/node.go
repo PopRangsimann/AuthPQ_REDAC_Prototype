@@ -111,7 +111,21 @@ func (e Env) openLedger(ctx context.Context, rpcURL string, acct *ecdsa.PrivateK
 	for _, sc := range e.Topo.Sidecars {
 		attestors = append(attestors, rpc.RemoteAttestor{C: transport.NewClient(sc.Listen, e.Topo.MaxFrame)})
 	}
-	return besu.NewLedger(ctx, rep, acct, attestors, e.Topo.WriteTimeout.D())
+	l, err := besu.NewLedger(ctx, rep, acct, attestors, e.Topo.WriteTimeout.D())
+	if err != nil {
+		return nil, err
+	}
+	// Writes go over a connection of their own, so a burst of them cannot delay the replica's
+	// block reads (finding 41).
+	c, chainID, err := e.dial(ctx, rpcURL)
+	if err != nil {
+		return nil, err
+	}
+	go func() { <-ctx.Done(); c.Close() }()
+	if chainID.Uint64() != e.D.ChainID {
+		return nil, fmt.Errorf("node: %s is chain %v, the deployment is on chain %d", rpcURL, chainID, e.D.ChainID)
+	}
+	return l, l.SendOver(c)
 }
 
 func (e Env) client(addr string) *transport.Client { return transport.NewClient(addr, e.Topo.MaxFrame) }

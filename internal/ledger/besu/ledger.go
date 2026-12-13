@@ -19,6 +19,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
 )
 
 // Attestor is one validator's verification sidecar, as the client sees it (decision D6).
@@ -81,6 +82,20 @@ func NewLedger(ctx context.Context, rep *Replica, key *ecdsa.PrivateKey, attesto
 	// its finalize and expire calls fail with the attestation count.
 	return &Ledger{R: rep.R, Rep: rep, S: rep.S, Dir: rep.Dir, Account: key, Attestors: attestors,
 		Quorum: int(q.Int64()), Timeout: timeout, stats: map[string]OpStats{}}, nil
+}
+
+// SendOver makes the ledger send its transactions over c, a connection of its own, while the
+// replica keeps reading blocks over its connection. Besu answers one connection's requests in
+// order, so on a shared one a burst of writes (a coordinator estimating and sending ≈ 40 large
+// transactions at once) delayed the replica's block reads and every receipt behind them by
+// more than 10 blocks (plan §9.1, finding 41). c must reach the same chain.
+func (l *Ledger) SendOver(c *ethclient.Client) error {
+	r, err := At(c, l.R.ChainID, l.R.Addr, l.R.DeployBlock)
+	if err != nil {
+		return err
+	}
+	l.R = r
+	return nil
 }
 
 // Address is this client's account.

@@ -949,6 +949,22 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     approvals meanwhile (finding 36's lag). The test's warmup is now 10 s and only requests in
     the window must succeed. No pilot run (20 s warmup) has refused a request for this reason;
     the VPS of AuthPQ-REDAC would refuse it the same way.
+41. **A coordinator's writes delayed its own block reads.** On the queue restarted after
+    finding 40 (commit `bada194`), the AuthPQ-REDAC run at s = 0.8 finalized none of its window's
+    requests (1.42 req/s against ≈ 5.3 on `731c83b`): each round's coordinator saw its own
+    receipts more than 10 blocks late although every one was mined on time (its account's mined
+    nonce was already past them), so finalizing a round's ≈ 40 batches took 16–31 s instead of
+    4–6 s and the queue never drained. The same pattern, weaker, had slowed the first run of
+    finding 40. Cause: a node process used one connection to its validator both for its
+    replica's block reads and for its writes, and Besu answers one connection's requests in
+    order, so the coordinator's burst of ≈ 40 large gas estimates and sends queued the replica's
+    log fetches behind it. This penalised AuthPQ-REDAC specifically (its coordinator writes a
+    round's batches at once; a baseline node writes one request at a time). Fixed for every
+    scheme alike: a node's ledger sends over a connection of its own (`Ledger.SendOver`), and
+    the replica keeps its connection for reading. Check at the failing point (s = 0.8, R = 2):
+    5.47 and 5.33 req/s; finalization 3–8.5 s per round except one round at 12.4 s; 9 late
+    receipts in all against ≈ 40 per round before. The separate-program tests pass. The E3
+    runs on `bada194` were set aside and E3 restarted from scratch.
 
 ---
 
