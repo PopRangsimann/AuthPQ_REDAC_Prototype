@@ -398,6 +398,9 @@ func (rep *Replica) WaitTime(ctx context.Context, t time.Time) error {
 // HeadTime is the timestamp of the last processed block (the chain's notion of now).
 func (rep *Replica) HeadTime() time.Time { rep.mu.Lock(); defer rep.mu.Unlock(); return rep.headTime }
 
+// Processed is the last block whose events the replica has applied.
+func (rep *Replica) Processed() uint64 { rep.mu.Lock(); defer rep.mu.Unlock(); return rep.processed }
+
 // MemberIndex is k of a current committee account, 0 if it is not a member.
 func (rep *Replica) MemberIndex(a common.Address) uint64 {
 	rep.mu.Lock()

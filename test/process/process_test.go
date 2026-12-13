@@ -164,3 +164,35 @@ func TestSeparateProcesses(t *testing.T) {
 	}
 	t.Logf("metrics agree: %d PartAdapt, %d submitShare txs, %d Combine for %d adaptations", partAdapts, shareTxs, combines, adaptations)
 }
+
+// TestWaitsForSetupBlock checks finding 44: the dealer records the block of its last
+// registration, and a process does not start reading or sending before its node has that
+// block. The wait is shown with a setup block a few blocks ahead of the chain's head, the
+// situation of a node that is behind the dealer's.
+func TestWaitsForSetupBlock(t *testing.T) {
+	d := startDeployment(t, polFile)
+	if d.e.D.SetupBlock <= d.e.D.DeployBlock {
+		t.Fatalf("setup block %d not after the deploy block %d", d.e.D.SetupBlock, d.e.D.DeployBlock)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+	defer cancel()
+	c, err := node.OpenClient(ctx, d.e, d.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.L.Rep.Processed(); got < d.e.D.SetupBlock {
+		t.Fatalf("client opened at block %d, before the setup block %d", got, d.e.D.SetupBlock)
+	}
+	const ahead = 3 // blocks beyond the head, as a node that far behind would see it
+	e := d.e
+	e.D.SetupBlock = c.L.Rep.Processed() + ahead
+	start := time.Now()
+	c2, err := node.OpenClient(ctx, e, d.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c2.L.Rep.Processed(); got < e.D.SetupBlock {
+		t.Fatalf("client opened at block %d, before the setup block %d", got, e.D.SetupBlock)
+	}
+	t.Logf("opened %v after asking, at block %d (setup block %d)", time.Since(start), c2.L.Rep.Processed(), e.D.SetupBlock)
+}

@@ -177,5 +177,7 @@ func Deal(ctx context.Context, in DealerInput) (deploy.Deployment, error) {
 			return d, err
 		}
 	}
+	// Every registration above returned only once the dealer's replica had applied its block.
+	d.SetupBlock = rep.Processed()
 	return d, d.Save(out(DeploymentFile))
 }

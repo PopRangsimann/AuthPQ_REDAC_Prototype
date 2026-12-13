@@ -109,19 +109,24 @@ func LoadTopology(path string) (Topology, error) {
 
 // Deployment is the dealer's public output: what every node needs to know about the others.
 type Deployment struct {
-	ChainID     uint64           `json:"chain_id"`
-	Contract    common.Address   `json:"contract"`
-	DeployBlock uint64           `json:"deploy_block"`
-	Epoch       uint64           `json:"epoch"`
-	T           int              `json:"t"`
-	Accounts    []common.Address `json:"accounts"`    // member k's ledger account is Accounts[k-1]
-	MemberKeys  [][]byte         `json:"member_keys"` // ML-DSA-65 public keys
-	PK          []byte           `json:"pk_ch"`       // pqch.EncodePublicKey
-	VD          [][]byte         `json:"vd"`          // pqch.EncodeVerifyData, member k at k-1
-	VPSKey      []byte           `json:"vps_key"`
-	IssuerID    string           `json:"issuer_id"`
-	VPSID       string           `json:"vps_id"`
-	Policies    []wire.Policy    `json:"policies"` // the policy directory; CP of each is on the chain
+	ChainID     uint64         `json:"chain_id"`
+	Contract    common.Address `json:"contract"`
+	DeployBlock uint64         `json:"deploy_block"`
+	// SetupBlock is the last block holding the dealer's registrations. A process waits until
+	// its node has imported it before it reads the chain or sends: a node a few blocks behind
+	// would otherwise answer with the state before the setup, such as a stale account nonce
+	// (plan §9.1, finding 44). Zero (a deployment written before it existed) waits for nothing.
+	SetupBlock uint64           `json:"setup_block,omitempty"`
+	Epoch      uint64           `json:"epoch"`
+	T          int              `json:"t"`
+	Accounts   []common.Address `json:"accounts"`    // member k's ledger account is Accounts[k-1]
+	MemberKeys [][]byte         `json:"member_keys"` // ML-DSA-65 public keys
+	PK         []byte           `json:"pk_ch"`       // pqch.EncodePublicKey
+	VD         [][]byte         `json:"vd"`          // pqch.EncodeVerifyData, member k at k-1
+	VPSKey     []byte           `json:"vps_key"`
+	IssuerID   string           `json:"issuer_id"`
+	VPSID      string           `json:"vps_id"`
+	Policies   []wire.Policy    `json:"policies"` // the policy directory; CP of each is on the chain
 }
 
 // Save writes the deployment.

@@ -1007,6 +1007,40 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     256-request round forms before the window. E1 is unchanged (its sweep, 1–12 req/s, looks for
     saturation). The EC2 files will take their rates from the EC2 calibration (M10). The 12 E3
     runs made at 16 req/s on `5fa4d14` were set aside (`pilot-e3.on-5fa4d14-rate16`).
+44. **A process could start before its node had the dealer's setup (E2a, 2026-12-14).** One
+    E2a run (m = 32, p = 0.1) failed in the harness setup: `registerKey: send (nonce 0): Nonce
+    too low`. The harness sends from the dealer's admin account; its node was a few blocks
+    behind (34 blocks against 36–37 on the others), answered the pending nonce from the state
+    before the dealer's registrations (0), and refused the transaction once it caught up. The
+    same stale view could also number a new batch already anchored. Fix: the dealer records the
+    block of its last registration (`deployment.json` `setup_block`), and every process waits
+    until its node has applied that block before it reads or sends. Test:
+    `TestWaitsForSetupBlock` (a setup block 3 blocks ahead of the head is waited for; it fails
+    without the wait). The run passed on the repeat pass on `e084068`; the fix applies from the
+    next sweep.
+45. **First complete six-scheme pilot (all three experiments on `e084068`, 2026-12-13/14).**
+    E3 25/25, E2b 15/15, E1 72/72, E2a 18/18 (one setup failure repeated, finding 44); no sleep,
+    no stuck lock. Laptop pilot, R = 1 (E2, E3) or 2 (E1): not for the paper. Findings:
+    - **E3:** AuthPQ-REDAC needs 745 → 424 PQCH adaptations per 1,000 redactions from s = 0 to
+      1.2 (320 at 25 batches), within 1–6 % of E|Ω|; every other scheme needs 1,000. Gas per
+      redaction: AuthPQ-REDAC 2.64 M (s = 0) → 1.44 M (s = 1.2), 1.09 M at 25 batches; B-Li
+      1.39 M, B-Liu 1.46 M, B-Xue 1.37 M at every skew; A-NoCoalesce ≈ 3.5 M. Finding 38 holds:
+      the baselines are cheaper on chain except at high locality. On-chain shares (D7) are
+      ≈ 45 % of AuthPQ-REDAC's gas.
+    - **E1:** AuthPQ-REDAC keeps up to ≈ 8 req/s and levels at 8.7 req/s at 12 offered; p95
+      latency ≈ 10 s at 1 req/s (batch formation, Δ_S, then lock, shares and finalize as three
+      chain steps). B-Liu and B-Xue keep up to 12 req/s with p95 ≈ 1.2–2.8 s; B-Li reaches
+      10.1 req/s with a long tail at 12. A-NoBatch is capped at 0.25 req/s, A-NoCoalesce at
+      ≈ 3 req/s.
+    - **E2a (n = 7):** per-request authorization falls from 5.2 ms (m = 1) to 0.15–0.49 ms
+      (m = 256, p = 0 … 1); B-Li 0.60 ms and B-Liu 0.47 ms per request at the same n. The Δ_S
+      wait (1 s / m) exceeds the computation at every m.
+    - **E2b (m = 64):** per request, AuthPQ-REDAC 0.24 / 0.35 / 0.40 ms at n = 4 / 7 / 10, B-Li
+      0.48 / 0.60 / 1.25 ms, B-Liu 0.43 / 0.47 / 0.54 ms; n ≥ 10 exceeds the host's 8 cores
+      (hollow). Execution time per batch grows with t (9.6 s at n = 10, 19.4 s at n = 16,
+      ≈ 50 s at n = 32), as each of the t shares is its own chain transaction (D7).
+    Placeholders (Δ_S, T_max, batch-formation window) and D7 bear directly on the E1 latency and
+    E3 gas comparisons; both are open for the user.
 
 ---
 

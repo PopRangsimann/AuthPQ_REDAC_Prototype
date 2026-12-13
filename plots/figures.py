@@ -202,6 +202,11 @@ def errbar(ax, xs, ys, es, scheme, hollow=None, **kw):
 LEGEND_MAX_COLS = 3
 
 
+# Decades of log axis added above the data of E2 panel (b) for its three-entry legend: at
+# this figure's height one entry is about half a decade tall.
+LEGEND_DECADES = 1.5
+
+
 def legend_cols(labels):
     return min(len(labels), LEGEND_MAX_COLS)
 
@@ -405,10 +410,10 @@ def e2(exp_a: Path, exp_b: Path):
                    label=label, zorder=2)
     a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
           title="(a) Per request, n = %d" % rows_a[0]["n"])
-    # Headroom above the highest curve (two decades on the log axis) so the legend sits clear of the data.
-    lo, hi = a.get_ylim()
-    a.set_ylim(lo, 10 ** (math.ceil(math.log10(hi)) + 2))
-    a.legend(loc="upper right")
+    # Panel (a)'s six entries do not fit inside the panel without covering data: they go above
+    # the figure, as in E1 and E3.
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncol=legend_cols(labels))
 
     # Per request for every scheme (AuthPQ-REDAC: one batch's authorization / m), so the
     # baselines, which authorize requests one at a time, share the axis.
@@ -423,6 +428,10 @@ def e2(exp_a: Path, exp_b: Path):
           title="(b) Per request, m = %d" % rows_b[0]["m"], yscale="log")
     b.set_xticks(sorted({r["n"] for r in rows_b}))
     if len({r["scheme"] for r in rows_b}) > 1:
+        # The legend takes a band above every curve: the axis is extended by LEGEND_DECADES
+        # above the highest point, so no entry covers data.
+        lo, hi = b.get_ylim()
+        b.set_ylim(lo, hi * 10 ** LEGEND_DECADES)
         b.legend(loc="upper left", fontsize=FONT_PT - 2)
     notes = []
     if any(r["procs"] > r["cores"] for r in rows_b):

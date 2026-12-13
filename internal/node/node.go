@@ -98,7 +98,14 @@ func (e Env) openReplica(ctx context.Context, rpcURL string) (*besu.Replica, err
 	go func() { <-ctx.Done(); c.Close() }()
 	sctx, cancel := context.WithTimeout(ctx, e.Topo.WriteTimeout.D())
 	defer cancel()
-	return rep, rep.Sync(sctx)
+	if err := rep.Sync(sctx); err != nil {
+		return rep, err
+	}
+	// The node may still be behind the dealer's setup (finding 44): wait until it has it.
+	if err := rep.WaitBlock(sctx, e.D.SetupBlock); err != nil {
+		return rep, fmt.Errorf("node: %s has not reached the setup block %d: %w", rpcURL, e.D.SetupBlock, err)
+	}
+	return rep, nil
 }
 
 // openLedger is openReplica plus a client sending from acct, with the sidecars as attestors.
