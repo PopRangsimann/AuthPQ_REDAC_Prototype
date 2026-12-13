@@ -38,7 +38,7 @@ type Registry struct {
 
 	mu      sync.Mutex
 	senders map[common.Address]*sender
-	period  time.Duration // last measured block period (blockPeriod)
+	period  time.Duration // measured block period (blockPeriod); 0 until measured
 }
 
 // sender assigns nonces for one account, so one process can have several transactions from
@@ -260,25 +260,27 @@ func (r *Registry) waitResending(ctx context.Context, from common.Address, tx *t
 	}
 }
 
-// blockPeriod is the chain's block period, from the timestamps of the two latest blocks
-// (QBFT sets them one period apart; header times have one-second resolution, the period's own).
-// A node that is briefly behind can answer "not found" (finding 36): then the last measured
-// period is used, or before any measurement QBFT's smallest period, one second, which can only
-// make a resend come earlier, and a resend changes nothing for a transaction the node holds.
+// blockPeriod is the chain's block period, measured once from the timestamps of the two latest
+// blocks (QBFT sets them one period apart; header times have one-second resolution, the
+// period's own) and kept: the period is fixed in the genesis, and measuring it on every wait
+// added two queries per transaction, a load that grows with the number of transitions
+// (findings 31 and 37). Until a measurement succeeds, a node that is briefly behind can answer
+// "not found" (finding 36), QBFT's smallest period, one second, is used: it can only make a
+// resend come earlier, and a resend changes nothing for a transaction the node holds.
 func (r *Registry) blockPeriod(ctx context.Context) time.Duration {
 	r.mu.Lock()
-	last := r.period
+	known := r.period
 	r.mu.Unlock()
-	if last == 0 {
-		last = time.Second
+	if known != 0 {
+		return known
 	}
 	h, err := r.Client.HeaderByNumber(ctx, nil)
 	if err != nil || h.Number.Sign() == 0 {
-		return last
+		return time.Second
 	}
 	p, err := r.Client.HeaderByNumber(ctx, new(big.Int).Sub(h.Number, big.NewInt(1)))
 	if err != nil {
-		return last
+		return time.Second
 	}
 	d := max(time.Duration(h.Time-p.Time)*time.Second, time.Second)
 	r.mu.Lock()

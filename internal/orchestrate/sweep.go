@@ -293,10 +293,11 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 	rctx, cancel := context.WithTimeout(ctx, s.startup+r.Warmup+r.Window+r.Drain)
 	sum, runErr := r.Execute(rctx)
 	cancel()
+	hostErr := writeHost(filepath.Join(rd, "host.json"), SampleHost()) // before the programs stop
 	stopErr := c.Stop(s.stopWait)
 	logErr := errors.Join(SaveOutputs(filepath.Join(rd, "logs"), c.All()...), s.saveChainLogs(ctx, rd))
 	roundErr := writeRounds(filepath.Join(rd, "rounds.jsonl"), c.Members)
-	return sum, errors.Join(runErr, stopErr, logErr, roundErr)
+	return sum, errors.Join(runErr, stopErr, logErr, roundErr, hostErr)
 }
 
 // saveChainLogs runs the chain-logs command, if any, and saves its output with the run, before

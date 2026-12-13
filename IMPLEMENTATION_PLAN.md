@@ -871,6 +871,15 @@ large need the EC2 layout (D3); locally they are infeasible, not a result.
     and transaction resends, so the runs where a node fell behind are visible. In the pilot on
     `781b040` the same answer cost one stuck lock (E2a m = 128, p = 0) and a few failed
     finalizations (E2a m = 256; E1 A-NoCoalesce at 12 req/s); E1 and E2 are rerun once E3 is clean.
+37. **The fix for 33 added load, and two runs ran 2× slower.** The resend threshold measured the
+    block period with two header queries on every transaction: ≈ 700–900 extra queries per round
+    at s = 0, more for A-NoCoalesce (the bias of finding 31 again). In the E3 run on `52ed81a`
+    (kept aside as `pilot-e3.on-52ed81a`) both s = 0 runs, back to back at 13:36–13:47, had member
+    replicas 12–26 s behind and finalizations of 13–21 s instead of 4–6 s; the other 8 runs were
+    normal. Whether the queries or other work on the host caused it cannot be told from the
+    records. Fixed: the period is measured once per process. Each run now writes `host.json`
+    at the end of its window: the load average and the busiest processes on the host, so a slow
+    run can be checked against outside load.
 
 ---
 
