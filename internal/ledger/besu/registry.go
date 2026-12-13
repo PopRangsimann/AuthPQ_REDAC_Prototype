@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"authpq-redac/contracts"
+	"authpq-redac/internal/metrics"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -37,6 +38,7 @@ type Registry struct {
 
 	mu      sync.Mutex
 	senders map[common.Address]*sender
+	period  time.Duration // last measured block period (blockPeriod)
 }
 
 // sender assigns nonces for one account, so one process can have several transactions from
@@ -244,11 +246,7 @@ const resendBlocks = 10
 // it sends the sender's unmined transactions up to tx again, then keeps waiting.
 func (r *Registry) waitResending(ctx context.Context, from common.Address, tx *types.Transaction, wait ReceiptWaiter) (*types.Receipt, error) {
 	for {
-		period, err := r.blockPeriod(ctx)
-		if err != nil {
-			return nil, err
-		}
-		sub, cancel := context.WithTimeout(ctx, resendBlocks*period)
+		sub, cancel := context.WithTimeout(ctx, resendBlocks*r.blockPeriod(ctx))
 		rc, err := wait(sub, tx.Hash())
 		cancel()
 		if err == nil {
@@ -264,20 +262,29 @@ func (r *Registry) waitResending(ctx context.Context, from common.Address, tx *t
 
 // blockPeriod is the chain's block period, from the timestamps of the two latest blocks
 // (QBFT sets them one period apart; header times have one-second resolution, the period's own).
-func (r *Registry) blockPeriod(ctx context.Context) (time.Duration, error) {
-	h, err := r.Client.HeaderByNumber(ctx, nil)
-	if err != nil {
-		return 0, err
+// A node that is briefly behind can answer "not found" (finding 36): then the last measured
+// period is used, or before any measurement QBFT's smallest period, one second, which can only
+// make a resend come earlier, and a resend changes nothing for a transaction the node holds.
+func (r *Registry) blockPeriod(ctx context.Context) time.Duration {
+	r.mu.Lock()
+	last := r.period
+	r.mu.Unlock()
+	if last == 0 {
+		last = time.Second
 	}
-	if h.Number.Sign() == 0 {
-		return time.Second, nil // genesis only: the smallest period QBFT allows
+	h, err := r.Client.HeaderByNumber(ctx, nil)
+	if err != nil || h.Number.Sign() == 0 {
+		return last
 	}
 	p, err := r.Client.HeaderByNumber(ctx, new(big.Int).Sub(h.Number, big.NewInt(1)))
 	if err != nil {
-		return 0, err
+		return last
 	}
-	d := time.Duration(h.Time-p.Time) * time.Second
-	return max(d, time.Second), nil
+	d := max(time.Duration(h.Time-p.Time)*time.Second, time.Second)
+	r.mu.Lock()
+	r.period = d
+	r.mu.Unlock()
+	return d
 }
 
 // mined forgets the sender's transactions up to nonce: one of them is mined, so all lower
@@ -315,6 +322,7 @@ func (r *Registry) resend(ctx context.Context, from common.Address, nonce uint64
 	for _, tx := range txs {
 		if r.Client.SendTransaction(ctx, tx) == nil {
 			sent++ // accepted again: the node had dropped it
+			metrics.TxResends.Add(1)
 		}
 	}
 	log.Printf("besu: receipt of %s nonce %d late; resent %d of %d unmined transactions (nonces %d..%d)",

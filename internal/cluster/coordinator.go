@@ -370,7 +370,7 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 		return fmt.Errorf("combine: %w", err)
 	}
 	res.Adaptations++
-	if err := phase4.Finalize(l, t, res.Out.BAC, rNew); err != nil {
+	if err := co.finalize(l, t, res.Out.BAC, rNew); err != nil {
 		return fmt.Errorf("finalize: %w", err)
 	}
 	res.T.Finalize = time.Since(stage)
@@ -414,10 +414,59 @@ func (co *Coordinator) collectShares(l ledger.Ledger, out wire.AuthOutput, t wir
 		wg.Wait()
 		refusals = append(refusals, errs...)
 		next += ask
-		if s, ok := l.(syncer); ok {
-			if err := s.Sync(); err != nil {
-				return err
-			}
+		if err := catchUp(l); err != nil {
+			return err
+		}
+	}
+}
+
+// catchUp brings a replica up to its node's head. A node that is briefly behind the others can
+// answer "not found" for a block or log it has (plan §9.1, finding 36), so a failed query is
+// asked once more after the replica has applied the next block from its subscription.
+func catchUp(l ledger.Ledger) error {
+	s, ok := l.(syncer)
+	if !ok {
+		return nil
+	}
+	err := s.Sync()
+	if err == nil {
+		return nil
+	}
+	w, ok := l.(waiter)
+	if !ok {
+		return err
+	}
+	metrics.CatchUpRetries.Add(1)
+	h := l.Height()
+	if werr := w.WaitFor(func() bool { return l.Height() > h }); werr != nil {
+		return errors.Join(err, werr)
+	}
+	return s.Sync()
+}
+
+// finalize submits the finalization, and submits it again after each new block while it fails
+// for a reason other than the ledger's state (a lagging node answering "not found", a sidecar
+// that has not yet applied the lock). Once t shares are recorded the lock stands until the
+// transition is finalized (Phase 4 Step 4), so giving up would leave the batch locked for good.
+// Finalization is permissionless and checked against the chain's state, so a repeat cannot
+// finalize twice. Bound: the lock timeout, the time the protocol allows one transition to
+// complete.
+func (co *Coordinator) finalize(l ledger.Ledger, t wire.Transition, bac wire.BAC, rNew pqch.Randomness) error {
+	deadline := time.Now().Add(co.Cfg.LockTimeout.D())
+	for {
+		err := phase4.Finalize(l, t, bac, rNew)
+		if err == nil || errors.Is(err, ledger.ErrVersion) || errors.Is(err, ledger.ErrNoLock) ||
+			errors.Is(err, ledger.ErrUnknown) || time.Now().After(deadline) {
+			return err
+		}
+		w, ok := l.(waiter)
+		if !ok {
+			return err
+		}
+		metrics.FinalizeRetries.Add(1)
+		h := l.Height()
+		if werr := w.WaitFor(func() bool { return l.Height() > h }); werr != nil {
+			return errors.Join(err, werr)
 		}
 	}
 }

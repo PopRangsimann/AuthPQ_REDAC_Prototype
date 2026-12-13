@@ -857,6 +857,20 @@ large need the EC2 layout (D3); locally they are infeasible, not a result.
     in line with their neighbours; their times are not, and no runner check flagged them. The
     host was in use then, but that is not proven to be the cause. E3 is rerun in one sitting with
     the fixes for 33 and 34; the earlier E3 runs are kept aside (`pilot-e3.on-781b040`).
+36. **A node that is briefly behind answers "not found", and a lock then stood for good.** In the
+    E3 rerun on `0ded515` (stopped, kept aside as `pilot-e3.on-0ded515-stopped`) one executor's
+    catch-up query got "not found" after t shares were recorded and gave up before finalizing.
+    With t shares the lock stands until the transition is finalized (Phase 4 Step 4), so 26
+    batches stayed locked and every later request on them was deferred (234 stuck-lock events
+    in one run). The same answer reached the new block-period lookup of finding 33 ("receipt:
+    not found") and a sidecar's finalize check. Fixed: the executor submits a failed
+    finalization again after each new block, for up to the lock timeout, unless the ledger's
+    state refused it; a failed catch-up is asked once more after the next block; the block
+    period falls back to the last measured one (`TestFinalizeSurvivesNodeBehind`, which fails
+    without the fix with the pilot's error). Runs now count finalize retries, catch-up retries
+    and transaction resends, so the runs where a node fell behind are visible. In the pilot on
+    `781b040` the same answer cost one stuck lock (E2a m = 128, p = 0) and a few failed
+    finalizations (E2a m = 256; E1 A-NoCoalesce at 12 req/s); E1 and E2 are rerun once E3 is clean.
 
 ---
 

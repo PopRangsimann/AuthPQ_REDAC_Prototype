@@ -409,3 +409,51 @@ func TestMemberCatchesUpBeforeContributing(t *testing.T) {
 		t.Fatalf("round with lagging member replicas: %v, executed %v", err, res.Executed)
 	}
 }
+
+// flakyNode is a ledger whose node answers "not found" to the first finalization, as a Besu
+// node that is briefly behind the others does for a block it has (plan §9.1, finding 36). The
+// next block (WaitFor) brings it back.
+type flakyNode struct {
+	ledger.Ledger
+	mu    sync.Mutex
+	fails int // finalizations still to fail
+}
+
+var errNodeBehind = errors.New("not found")
+
+func (f *flakyNode) Finalize(req ledger.FinalizeRequest) error {
+	f.mu.Lock()
+	fail := f.fails > 0
+	if fail {
+		f.fails--
+	}
+	f.mu.Unlock()
+	if fail {
+		return errNodeBehind
+	}
+	return f.Ledger.Finalize(req)
+}
+
+func (f *flakyNode) WaitFor(func() bool) error { return nil } // the next block arrives
+
+// TestFinalizeSurvivesNodeBehind: once t shares are recorded the lock stands until the
+// transition is finalized (Phase 4 Step 4), so an executor that gave up on a transient node
+// error left the batch locked for good and every later request on it deferred (pilot E3, 234
+// stuck-lock events in one run). The executor must submit the finalization again.
+func TestFinalizeSurvivesNodeBehind(t *testing.T) {
+	if os.Getenv(besuEnv) != "" {
+		t.Skip("in-memory only: wraps the members' ledger to simulate a node that is behind")
+	}
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	for _, m := range f.c.Members {
+		m.L = &flakyNode{Ledger: m.L, fails: 1}
+	}
+	f.submit(0, f.tids[0][0], "x")
+	res, err := f.c.Round()
+	if err != nil || len(res.Executed) != 1 {
+		t.Fatalf("round with a node behind at finalization: %v, executed %v", err, res.Executed)
+	}
+	if _, locked := f.c.Members[0].L.ActiveLock(0); locked {
+		t.Fatal("batch still locked after the round")
+	}
+}

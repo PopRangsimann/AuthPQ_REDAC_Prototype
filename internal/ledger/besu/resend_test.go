@@ -58,10 +58,7 @@ func TestResendFillsDroppedNonce(t *testing.T) {
 	if _, err := r.Send(ctx, admin, "registerKey", "AU-after", []byte{1}); err != nil {
 		t.Fatalf("transaction behind the gap: %v", err)
 	}
-	period, err := r.blockPeriod(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	period := r.blockPeriod(ctx)
 	if el := time.Since(start); el < resendBlocks*period {
 		t.Fatalf("mined after %v, before any resend (%d periods): the gap was not reproduced", el, resendBlocks)
 	}

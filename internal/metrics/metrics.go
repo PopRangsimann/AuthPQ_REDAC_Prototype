@@ -30,6 +30,11 @@ var (
 	Rebases    Counter // transitions rebuilt on a newer batch version (Phase 4 Step 4)
 	Expiries   Counter // expired locks with fewer than t shares released (Phase 4 Step 4)
 	StuckLocks Counter // expired locks that could not be released: t shares, never finalized
+	// Recoveries from a node that was briefly behind (plan §9.1, findings 33 and 36); nonzero
+	// counts mark the runs where it happened.
+	FinalizeRetries Counter // finalizations submitted again after a failure not due to the ledger's state
+	CatchUpRetries  Counter // replica catch-ups asked again after a node answered "not found"
+	TxResends       Counter // transactions accepted again after the node had dropped them
 )
 
 // Names of the operation counters in a Snapshot.
@@ -46,6 +51,9 @@ const (
 	OpRebase      = "rebase"
 	OpExpire      = "lock_expire"
 	OpStuckLock   = "lock_stuck"
+	OpFinRetry    = "finalize_retry"
+	OpCatchUp     = "catchup_retry"
+	OpTxResend    = "tx_resend"
 )
 
 // Traffic is one served method's messages.
@@ -73,6 +81,7 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpMerkleNode: merkle.NodeHashes(), OpPQCHHash: h, OpPartAdapt: pa, OpVerifyShare: vs,
 		OpCombine: c, OpSpotCheck: SpotChecks.Load(), OpRebase: Rebases.Load(),
 		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(),
+		OpFinRetry: FinalizeRetries.Load(), OpCatchUp: CatchUpRetries.Load(), OpTxResend: TxResends.Load(),
 	}}
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {
