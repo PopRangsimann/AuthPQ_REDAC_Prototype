@@ -511,7 +511,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M5 | Distributed protocol | Phases 1–4 as separate processes over Besu + all §7.4–7.5 tests | ✅ Done 2026-12-11 (limitations in §9.1) |
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | In progress: ablations done 2026-12-12; `docs/baselines.md` drafted, Q3 (review of the models) open, baselines not built |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
-| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E1–E3 pilots complete 2026-12-13 on `781b040` (§9.1, findings 32–35); fixes for 33–34, then a clean rerun |
+| M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
 | M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
@@ -880,6 +880,14 @@ large need the EC2 layout (D3); locally they are infeasible, not a result.
     records. Fixed: the period is measured once per process. Each run now writes `host.json`
     at the end of its window: the load average and the busiest processes on the host, so a slow
     run can be checked against outside load.
+
+**E3 pilot, code `731c83b`, 2026-12-13 14:15–15:15** (10/10 runs in one sitting, R = 1; replaces
+the E3 numbers above): 0 stuck locks, 0 deferrals, 1 finalize retry and 1 catch-up retry in
+total; every run's review ≈ 10–20 ms and finalization 3–6 s. Adaptations per 1,000 redactions,
+measured vs E|Ω_r|: 767 vs 741 (s = 0), 720 vs 707 (0.4), 628 vs 580 (0.8), 506 vs 402 (1.2);
+342 vs 318 with 25 batches; A-NoCoalesce 1,000 throughout. Gas per redaction, AuthPQ-REDAC vs
+A-NoCoalesce: 2.65 M vs 3.24 M (s = 0), 2.58 vs 3.64 (0.4), 2.15 vs 3.36 (0.8), 1.75 vs 2.91
+(1.2), 1.21 vs 3.44 (25 batches): 1.2–2.8× lower.
 
 ---
 
