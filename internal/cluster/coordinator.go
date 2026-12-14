@@ -235,10 +235,28 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	return res, err
 }
 
-// Execute runs Phase 4 for an authorization output, with this coordinator as executor.
+// Claim tells every member that the round's authorized requests are in flight, so that the
+// next round, which may start before this one's execution ends, neither proposes them again
+// nor touches their batches (the paper processes distinct batches in parallel).
+func (co *Coordinator) Claim(res *RoundResult) {
+	rids := snapshotRIDs(res)
+	co.each(func(_ int, p roles.Peer) { _ = p.Claim(rids) })
+}
+
+func snapshotRIDs(res *RoundResult) []wire.Digest {
+	rids := make([]wire.Digest, len(res.Out.Snapshot.Items))
+	for i, it := range res.Out.Snapshot.Items {
+		rids[i] = it.RID
+	}
+	return rids
+}
+
+// Execute runs Phase 4 for an authorization output, with this coordinator as executor. When it
+// ends, every request of the snapshot it did not finalize or reject is released to the queue.
 func (co *Coordinator) Execute(res *RoundResult) error {
 	start := time.Now()
 	defer func() { res.T.Execute = time.Since(start) }()
+	defer co.release(res)
 	l, exec := co.l(), co.Self
 	ep := l.Epoch()
 	x, rej, err := phase4.Admit(l, ep, res.Out, exec.Held, exec.Store)
@@ -287,6 +305,27 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 		co.each(func(_ int, p roles.Peer) { _ = p.Forget(res.Executed) })
 	}
 	return errors.Join(failed...)
+}
+
+// release returns the snapshot's requests that were neither finalized nor rejected (their batch
+// was locked by another executor, or failed) to every member's queue.
+func (co *Coordinator) release(res *RoundResult) {
+	done := map[wire.Digest]bool{}
+	for _, rid := range res.Executed {
+		done[rid] = true
+	}
+	for _, rj := range res.Rejected {
+		done[rj.RID] = true
+	}
+	var back []wire.Digest
+	for _, rid := range snapshotRIDs(res) {
+		if !done[rid] {
+			back = append(back, rid)
+		}
+	}
+	if len(back) > 0 {
+		co.each(func(_ int, p roles.Peer) { _ = p.Release(back) })
+	}
 }
 
 // executeTransitions runs batch b's requests of the round: as one coalesced transition (the

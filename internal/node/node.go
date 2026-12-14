@@ -365,10 +365,13 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		Cfg: e.Cfg, Wait: time.Sleep}
 
 	x := &rounds{wake: make(chan struct{}, 1)}
+	m.Changed = x.poke // batches freed by an execution that ended: a waiting coordinator re-checks
 	_, err = e.listen(ctx, me.Listen, func(s *transport.Server) {
 		rpc.ServeMember(s, m)
 		rpc.ServeStore(s, store)
 		rpc.ServeMetrics(s, ledgerStats(l))
+		rpc.ServePing(s)
+		rpc.ServeProbe(s, k, memberAddrs(e), e.Topo.MaxFrame, e.Topo.CallTimeout.D())
 		transport.Handle(s, rpc.MethodReceive, func(_ context.Context, v wire.Validated) (struct{}, error) {
 			m.Receive(v)
 			x.poke() // a coordinator waiting for a full batch re-checks
@@ -381,6 +384,33 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	}
 
 	enc := json.NewEncoder(log)
+	var encMu sync.Mutex
+	report := func(start time.Time, r uint64, res *cluster.RoundResult, err error) {
+		rep := RoundReport{Kind: KindRound, Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
+			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
+			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
+			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
+		if err != nil {
+			rep.Err = err.Error()
+		}
+		encMu.Lock()
+		defer encMu.Unlock()
+		_ = enc.Encode(rep)
+	}
+	// advance ends round r for authorization: every member moves to r + 1.
+	advance := func(r uint64) {
+		x.advance(r + 1)
+		var wg sync.WaitGroup
+		for _, p := range remotes {
+			wg.Go(func() {
+				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
+				defer cancel()
+				_ = p.C.Call(cctx, mAdvance, r+1, nil)
+			})
+		}
+		wg.Wait()
+	}
+	var executing sync.WaitGroup
 	for ctx.Err() == nil {
 		r := x.current()
 		if phase3.CoordinatorForRound(r, e.Cfg.N) != uint64(k) {
@@ -393,29 +423,23 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			x.waitFor(ctx, untilOldestDue(m, e.Cfg))
 			continue
 		}
-		if err == nil {
-			err = co.Execute(&res)
+		if err != nil { // no BAC: the next coordinator re-proposes
+			report(start, r, &res, err)
+			advance(r)
+			continue
 		}
-		rep := RoundReport{Kind: KindRound, Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
-			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
-			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
-			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
-		if err != nil {
-			rep.Err = err.Error()
-		}
-		_ = enc.Encode(rep)
-		// The round is over (finalized, or failed and re-proposed by the next coordinator).
-		x.advance(r + 1)
-		var wg sync.WaitGroup
-		for _, p := range remotes {
-			wg.Go(func() {
-				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
-				defer cancel()
-				_ = p.C.Call(cctx, mAdvance, r+1, nil)
-			})
-		}
-		wg.Wait()
+		// Rounds overlap: once the BAC exists and every member holds its requests as in flight,
+		// the next coordinator starts while this round executes. The paper processes distinct
+		// batches in parallel; in-flight batches are left out of later proposals, and Phase 4's
+		// lock and version check keep every transition consistent (plan §9.1, finding 47).
+		co.Claim(&res)
+		advance(r)
+		executing.Go(func() {
+			err := co.Execute(&res)
+			report(start, r, &res, err)
+		})
 	}
+	executing.Wait()
 	payMu.Lock()
 	defer payMu.Unlock()
 	return errors.Join(append(payErrs, l.Rep.Err(), store.Err())...)
@@ -451,6 +475,15 @@ func runBaseline(ctx context.Context, e Env, k int, share pqch.Share, l *besu.Le
 	}
 	<-ctx.Done()
 	return nil
+}
+
+// memberAddrs is every member's listen address, member k's at k − 1.
+func memberAddrs(e Env) []string {
+	out := make([]string, len(e.Topo.Members))
+	for i, m := range e.Topo.Members {
+		out[i] = m.Listen
+	}
+	return out
 }
 
 // untilOldestDue is how long until the oldest held request reaches T_max (when a batch below

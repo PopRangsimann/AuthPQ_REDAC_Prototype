@@ -1,0 +1,95 @@
+{
+  "name": "pilot-timers",
+  "env": "pilot",
+  "seed": 1,
+  "repeats": 1,
+  "warmup": "45s",
+  "window": "300s",
+  "drain": "10s",
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0.1,
+    "delta_s": "1s",
+    "delta_net": "100ms",
+    "w_r": "5m",
+    "delta_clk": "1s",
+    "b_min": 1,
+    "b_max": 256,
+    "t_max": "60s",
+    "w_lambda": "10s",
+    "lock_timeout": "30s",
+    "transitions": "per_batch",
+    "scheme": "authpq",
+    "sources": {
+      "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the value for E1 and E3 is fixed before the EC2 runs",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "pilot placeholder: p_cfg is not decided yet (plan §8); E2a brackets it with p ∈ {0, 1}",
+      "delta_s": "not what this run measures: the spot-check window is a wait after the review, so it does not change the review time this run derives Δ_S from (plots/derive_timers.py)",
+      "delta_net": "not what this run measures: every run's probe times member-to-member round trips (netprobe.json), from which δ_net is derived",
+      "w_r": "E2/E3: longer than the whole run (warm-up + window + drain), so no request goes stale while it waits in the backlog; staleness under load is measured in E1",
+      "delta_clk": "pilot: every process shares the host's clock; the Besu VM clock was measured 0.6 s off the host (2026-12-12)",
+      "b_min": "pilot: a round may start with a single request (adaptive sizing, eq:batchtarget)",
+      "b_max": "set per point: the largest batch each experiment configures (E1, E2a: 256; E2b, E3: 64)",
+      "t_max": "batch size held fixed (B_min = B_max = m); T_max is above the time to accumulate the largest m at the offered rate (256 / 8 req/s = 32 s), so no round starts short",
+      "w_lambda": "pilot placeholder; set by calibration (plan §8)",
+      "lock_timeout": "pilot placeholder, a whole number of seconds; derived from the measured share-collection time (plan §8)",
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
+    }
+  },
+  "workload": {
+    "n_batches": 100,
+    "n_tx_per_batch": 64,
+    "payload_bytes": 256,
+    "n_policies": 4,
+    "n_requesters": 16,
+    "skew": 0.8,
+    "rate": 8,
+    "outstanding_batches": 4
+  },
+  "schemes": [
+    "authpq"
+  ],
+  "points": [
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 0.1
+    },
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 0
+    },
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 1
+    },
+    {
+      "b_min": 64,
+      "b_max": 64,
+      "p": 0.1
+    }
+  ],
+  "sources": {
+    "name": "Calibration for δ_net and Δ_S (plan §8): the review time (snapshot and spot checks) at each experiment's configured p and largest m, and the member-to-member delay; plots/derive_timers.py turns them into the timers",
+    "env": "local pilot, not reported (ground rule 7)",
+    "seed": "any fixed value; recorded so the run order and workload are reproducible",
+    "repeats": "pilot: one run per point, enough to check the pipeline and the figure; the EC2 runs use R from §8",
+    "warmup": "pilot: at 8 req/s the largest batch (m = 256) fills in 32 s; 45 s lets its first round form before the window opens, so every round in the window is in steady state",
+    "window": "300 s gives about 9 rounds at m = 256 and 37 at m = 64 at 8 req/s; too few for a p99.9, so the pilot takes the maximum (flagged by derive_timers.py)",
+    "drain": "E2/E3 are read from the rounds and counters inside the window; requests still in flight after it are not part of their metrics, so the drain is kept short",
+    "schemes": "AuthPQ-REDAC only; m = 1 is the A-NoBatch point (plan §6); the baselines' per-request references come from E2b at the same n (their cost does not depend on m)",
+    "points": "each experiment's configured (p, largest m): E1 and E3 at p = 0.1; E2a sweeps p ∈ {0, 0.1, 1} up to m = 256; review time grows with m, so the m = 256 value covers E2a's smaller m",
+    "n_batches": "pilot: 100 batches (6,400 transactions) keeps the setup to seconds on the laptop; set from the measurement window for EC2 (plan §8)",
+    "n_tx_per_batch": "pilot: m = 64 of the paper's E3; derived from the block gas limit for EC2 (plan §8)",
+    "payload_bytes": "pilot placeholder; a cited application value is chosen before EC2 (plan §8)",
+    "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}",
+    "rate": "pilot: 8 req/s, above AuthPQ-REDAC's measured pilot capacity (≤ 6.7 req/s in E3 on commit 5fa4d14, plan §9.1 finding 42), so every round finds m requests waiting; half the 16 req/s used before, so the baselines (B-Liu and B-Xue finalized ≈ 16 req/s on this chain, with late blocks) are not driven to the laptop chain's limit; the largest batch (256) fills in 32 s, within T_max = 60 s. Held back at the in-flight bound (outstanding_batches). E2/E3 measure per round, not end to end. EC2 sets its own rate from its own calibration (M10)",
+    "outstanding_batches": "4: a round takes m = B_max requests and the next m arrive while it runs, so 2·B_max in flight keep every round full; 4·B_max leaves room for the requests a round defers (two on one transaction) without a growing backlog. Unbounded, the backlog at 16 req/s grew by ≈ 10 per second and slowed every member's replica until rounds collapsed (plan §9.1, finding 42). The coordinator takes the oldest requests first, so each batch is still m consecutive draws of the same stream"
+  }
+}

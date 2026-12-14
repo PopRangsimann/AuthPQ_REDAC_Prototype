@@ -1066,6 +1066,25 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     - Approved baseline choices that favour the baselines (I3 no freshness gate, I7 B-Xue
       without the request signature, unsigned approvals) and one that does not (I1 B-Li one
       block at a time) are unchanged.
+47. **Rounds overlap, and Δ_S is derived (user decision 2026-12-14).** Following the paper
+    ("distinct batches can be processed in parallel"), a coordinator now hands the next round
+    to its successor as soon as its own round is authorized, and executes its batches while the
+    next round is formed, reviewed and approved. Safety rests on what the paper already has —
+    the lock and the version check allow one transition per predecessor state — plus one
+    bookkeeping rule so two rounds never take the same request: once a round is authorized, its
+    coordinator tells every member which requests it is executing (`member.claim`); members
+    leave those requests, and every request on a batch that has one in flight, out of their
+    pending set, and refuse to approve a snapshot that repeats one (`ErrInFlight`). Requests
+    the round neither executed nor rejected are handed back afterwards (`member.release`).
+    Test: `TestOverlappingRounds` (a second round runs while the first executes, takes only the
+    free batch, and the held-back request runs in the third round); it fails with the rule
+    disabled. All suites pass, the attack suite on Besu included. δ_net and Δ_S: every run now
+    times member-to-member round trips (`netprobe.json`, 10,000 per run);
+    `plots/derive_timers.py` derives δ_net (p99.9 round trip) and Δ_S (p99.9 review time at the
+    configured p and largest m, plus δ_net) from the calibration run `pilot_timers.json`. With
+    fewer than 10,000 reviews the pilot uses the maximum observed, flagged in the output; EC2
+    must derive both again from its own runs. `deploy/besu/up.sh` now returns only after the
+    first block (a test started right after a reset met a closed RPC port).
 
 ---
 

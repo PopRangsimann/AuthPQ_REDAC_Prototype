@@ -125,6 +125,10 @@ func (r Run) Execute(ctx context.Context) (Summary, error) {
 			return sum, fmt.Errorf("harness: setup: sidecars: %w", err)
 		}
 	}
+	// Member-to-member message delay, before the load starts (plan §8: δ_net).
+	if err := writeJSON(filepath.Join(r.Out, "netprobe.json"), r.probe()); err != nil {
+		return sum, err
+	}
 	// The baselines have no freshness gate: a redaction applies to the transaction's content
 	// when it runs (docs/baselines.md), so no request is returned as stale or resubmitted.
 	fresh := !r.Env.Cfg.Baseline()
@@ -486,6 +490,30 @@ func (r Run) snapshot(edge time.Duration) nodeSnaps {
 		})
 	}
 	wg.Wait()
+	return out
+}
+
+// netProbe is every member's round trips (ns) to the other members, timed by the member.
+type netProbe struct {
+	RTTns  map[string][]int64 `json:"rtt_ns"`
+	Errors map[string]string  `json:"errors,omitempty"`
+}
+
+// probe asks each member in turn to time round trips to the others (one at a time, so the
+// probes do not load each other).
+func (r Run) probe() netProbe {
+	out := netProbe{RTTns: map[string][]int64{}, Errors: map[string]string{}}
+	for k, m := range r.Env.Topo.Members {
+		name := fmt.Sprintf("member-%d", k+1)
+		cl := transport.NewClient(m.Listen, r.Env.Topo.MaxFrame)
+		rtts, err := rpc.Probe(cl, r.Env.Topo.CallTimeout.D())
+		cl.Close()
+		if err != nil {
+			out.Errors[name] = err.Error()
+			continue
+		}
+		out.RTTns[name] = rtts
+	}
 	return out
 }
 

@@ -50,6 +50,8 @@ const (
 	mContribute = "member.contribute"
 	mForget     = "member.forget"
 	mExclude    = "member.exclude"
+	mClaim      = "member.claim"
+	mRelease    = "member.release"
 
 	sPut     = "store.put"
 	sPutAll  = "store.put_all"
@@ -101,6 +103,8 @@ func ServeMember(s *transport.Server, m *roles.Member) {
 	})
 	transport.Handle(s, mForget, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Forget(rids) })
 	transport.Handle(s, mExclude, func(_ context.Context, rid wire.Digest) (none, error) { return none{}, p.Exclude(rid) })
+	transport.Handle(s, mClaim, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Claim(rids) })
+	transport.Handle(s, mRelease, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Release(rids) })
 }
 
 // RemotePeer reaches a member served by ServeMember. Each call is bounded by Timeout.
@@ -139,8 +143,10 @@ func (p RemotePeer) Contribute(out wire.AuthOutput, t wire.Transition) error {
 	return p.call(mContribute, contributeReq{out, t}, nil)
 }
 
-func (p RemotePeer) Forget(rids []wire.Digest) error { return p.call(mForget, rids, nil) }
-func (p RemotePeer) Exclude(rid wire.Digest) error   { return p.call(mExclude, rid, nil) }
+func (p RemotePeer) Forget(rids []wire.Digest) error  { return p.call(mForget, rids, nil) }
+func (p RemotePeer) Exclude(rid wire.Digest) error    { return p.call(mExclude, rid, nil) }
+func (p RemotePeer) Claim(rids []wire.Digest) error   { return p.call(mClaim, rids, nil) }
+func (p RemotePeer) Release(rids []wire.Digest) error { return p.call(mRelease, rids, nil) }
 
 var _ roles.Peer = RemotePeer{}
 

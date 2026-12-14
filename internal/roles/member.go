@@ -23,6 +23,7 @@ var (
 	ErrNotReviewed = errors.New("member: snapshot not reviewed")
 	ErrWindow      = errors.New("member: spot-check window Δ_S has not closed")
 	ErrEvidence    = errors.New("member: spot check failed; evidence broadcast")
+	ErrInFlight    = errors.New("member: snapshot repeats a request an earlier round is executing")
 )
 
 // Evidence is a spot-check failure: the request's VE_i, attributable to the VPS through α_i.
@@ -45,12 +46,19 @@ type Member struct {
 	Rnd    io.Reader // private randomness for spot-check sampling
 	Clk    clock.Clock
 	Honest func(op string) bool // nil = honest; tests make a member skip steps
+	// Changed, if set, is called after the proposable queue grew back: requests released or
+	// forgotten free their batches for the next proposal (a waiting coordinator re-checks).
+	Changed func()
 
 	mu       sync.Mutex
 	held     map[wire.Digest]wire.Validated
 	excluded map[wire.Digest]bool
 	reviewed map[wire.Digest]time.Time // C_r^A → time the proposal was reviewed
 	arrivals []time.Time               // when requests were received (for λ̂ as coordinator)
+	// inFlight holds requests authorized by a BAC whose execution has not ended. Rounds
+	// overlap (the paper: distinct batches are processed in parallel), so a later round must
+	// neither propose them again nor touch their batches until their transition is final.
+	inFlight map[wire.Digest]bool
 }
 
 func (m *Member) init() {
@@ -58,6 +66,7 @@ func (m *Member) init() {
 		m.held = map[wire.Digest]wire.Validated{}
 		m.excluded = map[wire.Digest]bool{}
 		m.reviewed = map[wire.Digest]time.Time{}
+		m.inFlight = map[wire.Digest]bool{}
 	}
 }
 
@@ -98,16 +107,47 @@ func (m *Member) Held(rid wire.Digest) (wire.Validated, bool) {
 	return v, ok
 }
 
-// Pending returns every held request.
+// Pending returns the held requests a round may propose: not in flight, and not on a batch
+// with a transition in flight (its lock and version check would turn them away).
 func (m *Member) Pending() []wire.Validated {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	busy := map[uint64]bool{}
+	for rid := range m.inFlight {
+		if v, ok := m.held[rid]; ok {
+			busy[v.VR.B] = true
+		}
+	}
 	out := make([]wire.Validated, 0, len(m.held))
-	for _, v := range m.held {
-		out = append(out, v)
+	for rid, v := range m.held {
+		if !m.inFlight[rid] && !busy[v.VR.B] {
+			out = append(out, v)
+		}
 	}
 	return out
+}
+
+// Claim marks requests as in flight: a BAC authorized them and their execution has begun.
+func (m *Member) Claim(rids []wire.Digest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	for _, r := range rids {
+		m.inFlight[r] = true
+	}
+}
+
+// Release returns in-flight requests whose execution ended without finalizing them (their
+// batch was locked or failed) to the queue, for a later round.
+func (m *Member) Release(rids []wire.Digest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	for _, r := range rids {
+		delete(m.inFlight, r)
+	}
+	m.changed()
 }
 
 // Forget drops requests that were finalized, or that must be revalidated.
@@ -117,6 +157,15 @@ func (m *Member) Forget(rids []wire.Digest) {
 	m.init()
 	for _, r := range rids {
 		delete(m.held, r)
+		delete(m.inFlight, r)
+	}
+	m.changed()
+}
+
+// changed calls Changed without blocking the caller, which holds m.mu.
+func (m *Member) changed() {
+	if m.Changed != nil {
+		go m.Changed()
 	}
 }
 
@@ -139,6 +188,14 @@ func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.C
 	if err != nil {
 		return phase3.Commitment{}, nil, err
 	}
+	m.mu.Lock()
+	for _, it := range snap.Items { // already authorized by an earlier round still executing
+		if m.inFlight[it.RID] {
+			m.mu.Unlock()
+			return phase3.Commitment{}, nil, ErrInFlight
+		}
+	}
+	m.mu.Unlock()
 	if cv != nil {
 		if err := phase3.CheckCensorship(snap, *cv, m.Cfg); err != nil {
 			return phase3.Commitment{}, nil, err

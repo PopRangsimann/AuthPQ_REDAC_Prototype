@@ -21,6 +21,10 @@ type Peer interface {
 	Forget(rids []wire.Digest) error
 	// Exclude drops a request for which valid evidence was seen.
 	Exclude(rid wire.Digest) error
+	// Claim marks requests authorized by a BAC as in flight while their round executes, and
+	// Release returns those it did not finalize to the queue (overlapping rounds).
+	Claim(rids []wire.Digest) error
+	Release(rids []wire.Digest) error
 }
 
 // LocalPeer is a member in this process.
@@ -46,5 +50,9 @@ func (p LocalPeer) Contribute(out wire.AuthOutput, t wire.Transition) error {
 func (p LocalPeer) Forget(rids []wire.Digest) error { p.M.Forget(rids); return nil }
 
 func (p LocalPeer) Exclude(rid wire.Digest) error { p.M.Exclude(rid); return nil }
+
+func (p LocalPeer) Claim(rids []wire.Digest) error { p.M.Claim(rids); return nil }
+
+func (p LocalPeer) Release(rids []wire.Digest) error { p.M.Release(rids); return nil }
 
 var _ Peer = LocalPeer{}
