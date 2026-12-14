@@ -397,7 +397,7 @@ pilot runs produce the same three files under `results/pilot/` for checking.
 | Fixed | n, t, adaptive batch sizing (`eq:batchtarget`), skew `s`, `p` — all from config |
 | Schemes | AuthPQ-REDAC, B-Li, B-Liu, B-Xue; ablation series A-NoBatch and A-NoCoalesce |
 | Measured | Completed redactions/s; p50 / p95 / p99 end-to-end latency; per-phase latency breakdown; knee throughput per scheme; rejection, stale, rebase and lock-conflict rates; ledger transactions per redaction; CPU use |
-| Outputs | `fig_e2e.pdf`: (a) throughput vs λ, (b) p95 latency vs λ. Tables (not figures): knee throughput per scheme; per-phase latency breakdown at a fixed λ |
+| Outputs | `Fig2.pdf` (paper Fig. 2): (a) throughput vs λ, (b) p95 latency vs λ. Tables (not figures): knee throughput per scheme; per-phase latency breakdown at a fixed λ |
 
 ### E2 — Batch-authorization amortization
 Authorization latency is measured, as in the paper, from formation of the eligible snapshot
@@ -420,7 +420,7 @@ to availability of the BAC. Phase 2 AVC generation is excluded.
 | Schemes | AuthPQ-REDAC, B-Li, B-Liu (the distributed baselines). B-Xue is excluded because [32] has no committee |
 | Measured | Per-batch authorization latency (wall-clock and CPU time); BAC size (t ML-DSA-65 signatures); bytes exchanged |
 | Hardware | EC2, each member pinned to its own vCPUs, so the curve is not distorted by CPU contention (§2.3). Locally only as a pilot up to the n the machine can hold |
-| Output | `fig_authorization.pdf`: (a) per-request latency vs m, (b) per-batch latency vs n |
+| Output | `Fig3.pdf` (paper Fig. 3): (a) per-request latency vs m, (b) per-batch latency vs n |
 
 ### E3 — BAC-bound coalesced redaction
 | | |
@@ -431,7 +431,7 @@ to availability of the BAC. Phase 2 AVC generation is excluded.
 | Schemes | AuthPQ-REDAC; **A-NoCoalesce**, which isolates coalescing with everything else equal; B-Li, B-Liu, B-Xue |
 | Measured | (a) Distributed PQCH adaptations per 1,000 finalized redactions, and the distribution of `|Ω_r| / m_exec`; (b) per-redaction processing cost **by component**: Merkle node hashes and time, PQCH `PartAdapt` / `VerifyShare` / `Combine` time, ledger transactions, gas, on-chain share bytes; per-`TID` deferrals |
 | Assertion | In every round, the number of adaptations equals `|Ω_r|` (`eq:pqch-reduction`); the run aborts otherwise |
-| Output | `fig_coalescing.pdf`: (a) adaptations per 1,000 redactions vs s, (b) per-redaction cost vs s, by component |
+| Output | `Fig4.pdf` (paper Fig. 4): (a) adaptations per 1,000 redactions vs s, (b) per-redaction cost vs s, by component |
 
 ### Supporting table (Experimental Setup, not a separate experiment)
 Micro-benchmarks of the primitives: ML-DSA-65 sign and verify; SHA3-256; Merkle single and

@@ -7,7 +7,8 @@ behind each figure next to it. Every number is recomputed from the files the run
   python3 -I plots/figures.py e3 results/pilot/raw/pilot-e3
 
 Output goes to results/<env>/figures/ (env = pilot or ec2, from the experiment file), under the
-file names the paper's LaTeX includes: fig_e2e.pdf, fig_authorization.pdf, fig_coalescing.pdf.
+paper's figure numbers: Fig2 (E1), Fig3 (E2), Fig4 (E3), each as .pdf (for LaTeX), .png
+(preview) and .csv (the table behind it; Fig3a.csv and Fig3b.csv for E2's two panels).
 """
 
 import csv
@@ -208,14 +209,15 @@ LEGEND_DECADES = 1.5
 
 
 # The paper's figure numbers (papers/Our Scheme/AuthPQ_REDAC_ConferenceV.md: Fig. 1 is the
-# system model, then fig:e2e, fig:authorization, fig:coalescing in Section VI), so each panel
-# title names the panel as the text cites it, e.g. "Fig. 2(a)". The file names stay those the
-# paper's LaTeX includes. If the paper's figures are renumbered, change them here.
-FIG_NUMBER = {"fig_e2e": 2, "fig_authorization": 3, "fig_coalescing": 4}
+# system model, then fig:e2e, fig:authorization, fig:coalescing in Section VI). Each figure's
+# files are named after its number (Fig2.pdf, Fig2.png, Fig2.csv, ...), so a file is found by
+# the number the paper cites; inside, the panels are (a) and (b), as the captions cite them.
+# If the paper's figures are renumbered, change them here.
+FIG_NUMBER = {"e2e": 2, "authorization": 3, "coalescing": 4}
 
 
-def panel(stem, letter, text):
-    return f"Fig. {FIG_NUMBER[stem]}({letter}) {text}"
+def fig_name(key, panel=""):
+    return f"Fig{FIG_NUMBER[key]}{panel}"
 
 
 def legend_cols(labels):
@@ -276,8 +278,8 @@ def e1(exp: Path):
         errbar(a, xs, [r["thr"] for r in rs], [r["thr_ci"] for r in rs], sc)
         errbar(b, xs, [r["p95"] for r in rs], [r["p95_ci"] for r in rs], sc,
                hollow=[r["pending_max"] > 0 for r in rs])
-    a.set(xlabel="Offered load λ (req/s)", ylabel="Completed (req/s)", title=panel("fig_e2e", "a", "Throughput"))
-    b.set(xlabel="Offered load λ (req/s)", ylabel="p95 latency (s)", title=panel("fig_e2e", "b", "p95 latency"), yscale="log")
+    a.set(xlabel="Offered load λ (req/s)", ylabel="Completed (req/s)", title="(a) Throughput")
+    b.set(xlabel="Offered load λ (req/s)", ylabel="p95 latency (s)", title="(b) p95 latency", yscale="log")
     a.set_ylim(bottom=0)
     a.set_xlim(left=0)
     b.set_xlim(left=0)
@@ -288,8 +290,8 @@ def e1(exp: Path):
         notes.append("no point: no request of the window finalized")
     caveat(fig, x, runs, *notes)
     d = out_dir(x)
-    save(fig, d, "fig_e2e")
-    write_table(d / "fig_e2e.csv", rows, ["point", "scheme", "rate", "repeats", "offered", "offered_ci", "thr", "thr_ci",
+    save(fig, d, fig_name("e2e"))
+    write_table(d / f"{fig_name('e2e')}.csv", rows, ["point", "scheme", "rate", "repeats", "offered", "offered_ci", "thr", "thr_ci",
                                           "p50", "p50_ci", "p95", "p95_ci", "p99", "p99_ci", "pending_max", "refused_max"])
 
 
@@ -420,7 +422,7 @@ def e2(exp_a: Path, exp_b: Path):
             a.plot(ms, [ref[0]["per_req_s"] * 1e3] * len(ms), color=color, linestyle=":", linewidth=0.9,
                    label=label, zorder=2)
     a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
-          title=panel("fig_authorization", "a", "Amortized, n = %d" % rows_a[0]["n"]))
+          title="(a) Amortized, n = %d" % rows_a[0]["n"])
     # Panel (a)'s six entries do not fit inside the panel without covering data: they go above
     # the figure, as in E1 and E3.
     handles, labels = a.get_legend_handles_labels()
@@ -436,7 +438,7 @@ def e2(exp_a: Path, exp_b: Path):
                    hollow=[r["procs"] > r["cores"] for r in rs])
     # Log axis: the time spans orders of magnitude once the host is oversubscribed.
     b.set(xlabel="Committee size n", ylabel="Per-request auth. (ms)",
-          title=panel("fig_authorization", "b", "m = %d" % rows_b[0]["m"]), yscale="log")
+          title="(b) Per request, m = %d" % rows_b[0]["m"], yscale="log")
     b.set_xticks(sorted({r["n"] for r in rows_b}))
     if len({r["scheme"] for r in rows_b}) > 1:
         # The legend takes a band above every curve: the axis is extended by LEGEND_DECADES
@@ -449,11 +451,11 @@ def e2(exp_a: Path, exp_b: Path):
         notes.append("hollow: n > CPU cores of this host, so members queue for a core")
     caveat(fig, xa, ra + rb, *notes)
     d = out_dir(xa)
-    save(fig, d, "fig_authorization")
+    save(fig, d, fig_name("authorization"))
     cols = ["point", "scheme", "m", "n", "t", "p", "delta_s", "repeats", "rounds_min", "per_req_s", "per_req_ci",
             "per_batch_s", "per_batch_ci", "spot_wait_s", "scan_s", "queued", "procs", "cores"]
-    write_table(d / "fig_authorization_a.csv", rows_a, cols)
-    write_table(d / "fig_authorization_b.csv", rows_b, cols)
+    write_table(d / f"{fig_name('authorization', 'a')}.csv", rows_a, cols)
+    write_table(d / f"{fig_name('authorization', 'b')}.csv", rows_b, cols)
 
 
 # --- E3 -----------------------------------------------------------------------------------------
@@ -554,8 +556,8 @@ def e3(exp: Path):
                 ax.plot([r["skew"]], [y], marker=marker, markerfacecolor="white", markeredgecolor=color,
                         linestyle="none", zorder=4)
 
-    a.set(xlabel="Zipf skew s", ylabel="Adaptations / 1,000 redactions", title=panel("fig_coalescing", "a", "PQCH adaptations"))
-    b.set(xlabel="Zipf skew s", ylabel="Gas per redaction (M)", title=panel("fig_coalescing", "b", "Ledger cost"))
+    a.set(xlabel="Zipf skew s", ylabel="Adaptations / 1,000 redactions", title="(a) PQCH adaptations")
+    b.set(xlabel="Zipf skew s", ylabel="Gas per redaction (M)", title="(b) Ledger cost")
     a.set_ylim(bottom=0)
     b.set_ylim(bottom=0)
     handles, labels = a.get_legend_handles_labels()
@@ -563,14 +565,14 @@ def e3(exp: Path):
     notes = [f"hollow: N_batches = {sens[0]['n_batches']} (base {base_n})"] if sens else []
     caveat(fig, x, runs, *notes)
     d = out_dir(x)
-    save(fig, d, "fig_coalescing")
+    save(fig, d, fig_name("coalescing"))
     keys = ["adapt_per_k", "expected_per_k", "omega_over_m", "deferred", "gas_per", "gas_lock", "gas_shares",
             "gas_finalize", "txs_per", "calldata_per", "merkle_per", "partadapt_per", "verifyshare_per",
             "combine_per", "cpu_per", "timed_out"]
     cols = ["point", "scheme", "skew", "n_batches", "repeats", "rounds_min", "executed_min"]
     for k in keys:
         cols += [k, k + "_ci"]
-    write_table(d / "fig_coalescing.csv", rows, cols)
+    write_table(d / f"{fig_name('coalescing')}.csv", rows, cols)
 
 
 def main(argv):

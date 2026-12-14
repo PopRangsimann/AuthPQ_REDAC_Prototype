@@ -124,7 +124,7 @@ AuthPQ_REDAC_Prototype/
 └── results/                    produced by runs; raw data and figures are not committed
     ├── pilot/                  local runs — checking only, never reported
     │   ├── raw/                one CSV per run
-    │   └── figures/            fig_e2e.pdf, fig_authorization.pdf, fig_coalescing.pdf
+    │   └── figures/            Fig2.pdf (E1), Fig3.pdf (E2), Fig4.pdf (E3)
     └── ec2/                    the results reported in the paper
         ├── raw/
         └── figures/
