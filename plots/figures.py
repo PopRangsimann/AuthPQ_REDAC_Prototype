@@ -207,6 +207,17 @@ LEGEND_MAX_COLS = 3
 LEGEND_DECADES = 1.5
 
 
+# The paper's figure numbers (papers/Our Scheme/AuthPQ_REDAC_ConferenceV.md: Fig. 1 is the
+# system model, then fig:e2e, fig:authorization, fig:coalescing in Section VI), so each panel
+# title names the panel as the text cites it, e.g. "Fig. 2(a)". The file names stay those the
+# paper's LaTeX includes. If the paper's figures are renumbered, change them here.
+FIG_NUMBER = {"fig_e2e": 2, "fig_authorization": 3, "fig_coalescing": 4}
+
+
+def panel(stem, letter, text):
+    return f"Fig. {FIG_NUMBER[stem]}({letter}) {text}"
+
+
 def legend_cols(labels):
     return min(len(labels), LEGEND_MAX_COLS)
 
@@ -265,8 +276,8 @@ def e1(exp: Path):
         errbar(a, xs, [r["thr"] for r in rs], [r["thr_ci"] for r in rs], sc)
         errbar(b, xs, [r["p95"] for r in rs], [r["p95_ci"] for r in rs], sc,
                hollow=[r["pending_max"] > 0 for r in rs])
-    a.set(xlabel="Offered load λ (req/s)", ylabel="Completed (req/s)", title="(a) Throughput")
-    b.set(xlabel="Offered load λ (req/s)", ylabel="p95 latency (s)", title="(b) p95 latency", yscale="log")
+    a.set(xlabel="Offered load λ (req/s)", ylabel="Completed (req/s)", title=panel("fig_e2e", "a", "Throughput"))
+    b.set(xlabel="Offered load λ (req/s)", ylabel="p95 latency (s)", title=panel("fig_e2e", "b", "p95 latency"), yscale="log")
     a.set_ylim(bottom=0)
     a.set_xlim(left=0)
     b.set_xlim(left=0)
@@ -409,7 +420,7 @@ def e2(exp_a: Path, exp_b: Path):
             a.plot(ms, [ref[0]["per_req_s"] * 1e3] * len(ms), color=color, linestyle=":", linewidth=0.9,
                    label=label, zorder=2)
     a.set(xscale="log", yscale="log", xlabel="Batch size m", ylabel="Per-request auth. (ms)",
-          title="(a) Per request, n = %d" % rows_a[0]["n"])
+          title=panel("fig_authorization", "a", "Amortized, n = %d" % rows_a[0]["n"]))
     # Panel (a)'s six entries do not fit inside the panel without covering data: they go above
     # the figure, as in E1 and E3.
     handles, labels = a.get_legend_handles_labels()
@@ -425,7 +436,7 @@ def e2(exp_a: Path, exp_b: Path):
                    hollow=[r["procs"] > r["cores"] for r in rs])
     # Log axis: the time spans orders of magnitude once the host is oversubscribed.
     b.set(xlabel="Committee size n", ylabel="Per-request auth. (ms)",
-          title="(b) Per request, m = %d" % rows_b[0]["m"], yscale="log")
+          title=panel("fig_authorization", "b", "m = %d" % rows_b[0]["m"]), yscale="log")
     b.set_xticks(sorted({r["n"] for r in rows_b}))
     if len({r["scheme"] for r in rows_b}) > 1:
         # The legend takes a band above every curve: the axis is extended by LEGEND_DECADES
@@ -543,8 +554,8 @@ def e3(exp: Path):
                 ax.plot([r["skew"]], [y], marker=marker, markerfacecolor="white", markeredgecolor=color,
                         linestyle="none", zorder=4)
 
-    a.set(xlabel="Zipf skew s", ylabel="Adaptations / 1,000 redactions", title="(a) PQCH adaptations")
-    b.set(xlabel="Zipf skew s", ylabel="Gas per redaction (M)", title="(b) Ledger cost")
+    a.set(xlabel="Zipf skew s", ylabel="Adaptations / 1,000 redactions", title=panel("fig_coalescing", "a", "PQCH adaptations"))
+    b.set(xlabel="Zipf skew s", ylabel="Gas per redaction (M)", title=panel("fig_coalescing", "b", "Ledger cost"))
     a.set_ylim(bottom=0)
     b.set_ylim(bottom=0)
     handles, labels = a.get_legend_handles_labels()
