@@ -1041,6 +1041,31 @@ are listed for review as I1–I9 in `docs/baselines.md`.
       ≈ 50 s at n = 32), as each of the t shares is its own chain transaction (D7).
     Placeholders (Δ_S, T_max, batch-formation window) and D7 bear directly on the E1 latency and
     E3 gas comparisons; both are open for the user.
+46. **Code review for bias, hard-coded values and bugs (2026-12-14).** Measurement is symmetric:
+    one seeded request stream per repeat for every scheme, one clock, one finalization signal,
+    the same window rules, the same gas and operation counters; the magic-number lint passes.
+    Fixed: (a) B-Li's per-block queue had a fixed depth (2,880) sized for the pilot's rates; at
+    higher rates its entry would block and requests would be counted as refused. It is now
+    unbounded. (b) `plots/figures.py` measured latency from the scheduled time even under the
+    in-flight bound, where the harness starts it at the send time; no figure used it (Fig. 2 is
+    open loop and unchanged). Open, for the user:
+    - **Rounds run one after another.** A coordinator starts round r + 1 only after round r's
+      execution (lock, t shares, finalize: 3–6 s on the pilot) is final, while the paper allows
+      distinct batches in parallel and relies on the lock and version check for concurrent
+      transitions. On E1, authorization is 6–16 ms of a 4–7 s round; the rest is Δ_S (1 s) and
+      execution, so the sequencing caps throughput and adds about a round to latency. This is
+      stricter than the paper and counts against AuthPQ-REDAC.
+    - **Placeholders** still set: p, Δ_S, δ_net, T_max (E1), W_λ, lock timeout. The paper
+      defines Δ_S > spot-check time + δ_net; the pilot measured the review (spot checks
+      included) at ≈ 25 ms (m = 64, p = 0.1) to ≈ 100 ms (m = 256, p = 1), so a derived Δ_S is
+      ≈ 0.1–0.2 s on a LAN, not 1 s.
+    - **E3 gas at the window edges:** AuthPQ-REDAC's gas is the window's counter delta over the
+      redactions of rounds ending in the window, so one round at each edge is counted partly;
+      with 12–24 rounds this shifts gas per redaction by a few per cent either way. Per-round
+      gas from the receipts would remove it.
+    - Approved baseline choices that favour the baselines (I3 no freshness gate, I7 B-Xue
+      without the request signature, unsigned approvals) and one that does not (I1 B-Li one
+      block at a time) are unchanged.
 
 ---
 

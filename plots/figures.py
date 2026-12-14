@@ -118,15 +118,19 @@ def window_rounds(run, key="start"):
 
 
 def requests(run):
+    """Outcomes and latencies of the window's requests. Latency starts where the harness starts
+    it (internal/harness Run.origin): the scheduled time in the open loop, the send time under
+    the in-flight bound, which holds requests back."""
     out = defaultdict(int)
     lat = []
+    origin = "sent_ns" if run["wl"].get("outstanding_batches", 0) > 0 else "scheduled_ns"
     with open(run["dir"] / "requests.csv") as f:
         for r in csv.DictReader(f):
             if r["in_window"] != "true":
                 continue
             out[r["outcome"]] += 1
             if r["outcome"] == "finalized":
-                lat.append((int(r["finalized_ns"]) - int(r["scheduled_ns"])) / NS)
+                lat.append((int(r["finalized_ns"]) - int(r[origin])) / NS)
     return out, lat
 
 

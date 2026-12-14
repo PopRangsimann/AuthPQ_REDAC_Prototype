@@ -97,9 +97,10 @@ type Node struct {
 	Timeout, RetryFor time.Duration
 	Report            func(Report)
 
-	mu     sync.Mutex
-	boxes  map[wire.Digest]chan PartialMsg
-	queues map[uint64]chan job
+	mu      sync.Mutex
+	boxes   map[wire.Digest]chan PartialMsg
+	queues  map[uint64][]job // B-Li: each block's requests waiting, in arrival order
+	running map[uint64]bool  // B-Li: a worker is draining the block's queue
 }
 
 type job struct {
@@ -141,37 +142,46 @@ func (n *Node) Submit(sr wire.SignedRequest, c payload.Content, cred wire.Creden
 	j := job{sr: sr, rec: rec, start: start, rep: Report{Kind: KindRequest, Scheme: n.Scheme, RID: sr.R.RID(),
 		B: rec.B, Pos: rec.Pos, Entry: n.K, Start: start.UTC(), Check: check, Stage: time.Since(start) - check}}
 	if n.Scheme == config.SchemeBLi { // one block's redactions run one after another
-		n.queue(rec.B) <- j
+		n.enqueue(rec.B, j)
 	} else {
 		go n.finish(j, n.runTx)
 	}
 	return time.Since(start), nil
 }
 
-// queue returns batch b's queue, starting its worker on first use.
-func (n *Node) queue(b uint64) chan<- job {
+// enqueue appends a request to block b's queue and starts the block's worker if none runs.
+// The queue has no bound: an entry never blocks, whatever the offered load (a fixed bound
+// sized for one setup's rates would refuse B-Li's requests at higher ones).
+func (n *Node) enqueue(b uint64, j job) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.queues == nil {
-		n.queues = map[uint64]chan job{}
+		n.queues, n.running = map[uint64][]job{}, map[uint64]bool{}
 	}
-	q, ok := n.queues[b]
-	if !ok {
-		q = make(chan job, queueDepth)
-		n.queues[b] = q
-		go func() {
-			for j := range q {
-				n.finish(j, n.runLi)
-			}
-		}()
+	n.queues[b] = append(n.queues[b], j)
+	if !n.running[b] {
+		n.running[b] = true
+		go n.drain(b)
 	}
-	return q
 }
 
-// queueDepth bounds the requests waiting for one block before Submit blocks. Source: the
-// longest pilot window (180 s) at the highest pilot rate (16 req/s) is 2,880 requests; a
-// buffer of that size never blocks the entry in a pilot run.
-const queueDepth = 2880
+// drain runs block b's queued requests one after another until the queue is empty.
+func (n *Node) drain(b uint64) {
+	for {
+		n.mu.Lock()
+		q := n.queues[b]
+		if len(q) == 0 {
+			n.running[b] = false
+			delete(n.queues, b)
+			n.mu.Unlock()
+			return
+		}
+		j := q[0]
+		n.queues[b] = q[1:]
+		n.mu.Unlock()
+		n.finish(j, n.runLi)
+	}
+}
 
 func (n *Node) finish(j job, run func(*job) error) {
 	err := run(&j)
