@@ -50,10 +50,10 @@ SCHEMES = {
     "b-liu": ("B-Liu [26]", "#ee7fac", "v"),
     "b-xue": ("B-Xue [32]", "#008a17", "P"),
 }
-# Fig. 2 (E1) compares AuthPQ-REDAC with the three baselines only, as the paper's E1 text does
-# (Section VI, Experiment 1); the ablations' E1 rows stay in Fig2.csv. Their effects are shown
-# where each is isolated: no batching is m = 1 in Fig. 3(a), no coalescing is drawn in Fig. 4.
-E1_PLOTTED = ("authpq", "b-li", "b-liu", "b-xue")
+# Figs. 2 and 4 compare AuthPQ-REDAC with the three baselines only (user decisions 2026-12-14);
+# the ablations' rows stay in Fig2.csv and Fig4.csv. No batching remains visible as m = 1 in
+# Fig. 3(a).
+PAPER_SCHEMES = ("authpq", "b-li", "b-liu", "b-xue")
 # Ordinal ramp for the spot-check rate p (one hue, light→dark; validated --ordinal).
 P_RAMP = ["#84b9f3", "#257de0", "#0f4a96"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -278,11 +278,11 @@ def e1(exp: Path):
         rows.append(row)
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
-    plotted = [r for r in rows if r["scheme"] in E1_PLOTTED]
+    plotted = [r for r in rows if r["scheme"] in PAPER_SCHEMES]
     by = group(plotted, lambda r: r["scheme"])
     lim = max(r["rate"] for r in plotted)
     a.plot([0, lim], [0, lim], color=AXIS, linestyle="--", linewidth=0.6, zorder=1)  # all offered load served
-    for sc in E1_PLOTTED:
+    for sc in PAPER_SCHEMES:
         if sc not in by:
             continue
         rs = sorted(by[sc], key=lambda r: r["rate"])
@@ -552,7 +552,7 @@ def e3(exp: Path):
     fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
     main = [r for r in rows if r["n_batches"] == base_n]
     sens = [r for r in rows if r["n_batches"] != base_n]
-    for sc in SCHEMES:
+    for sc in PAPER_SCHEMES:
         rs = sorted((r for r in main if r["scheme"] == sc), key=lambda r: r["skew"])
         if not rs:
             continue
