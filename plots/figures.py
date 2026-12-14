@@ -50,6 +50,10 @@ SCHEMES = {
     "b-liu": ("B-Liu [26]", "#ee7fac", "v"),
     "b-xue": ("B-Xue [32]", "#008a17", "P"),
 }
+# Fig. 2 (E1) compares AuthPQ-REDAC with the three baselines only, as the paper's E1 text does
+# (Section VI, Experiment 1); the ablations' E1 rows stay in Fig2.csv. Their effects are shown
+# where each is isolated: no batching is m = 1 in Fig. 3(a), no coalescing is drawn in Fig. 4.
+E1_PLOTTED = ("authpq", "b-li", "b-liu", "b-xue")
 # Ordinal ramp for the spot-check rate p (one hue, light→dark; validated --ordinal).
 P_RAMP = ["#84b9f3", "#257de0", "#0f4a96"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -221,7 +225,10 @@ def fig_name(key, panel=""):
 
 
 def legend_cols(labels):
-    return min(len(labels), LEGEND_MAX_COLS)
+    """As few rows as LEGEND_MAX_COLS allows, with the entries spread evenly over them (four
+    entries make two rows of two, not three and one)."""
+    rows = math.ceil(len(labels) / LEGEND_MAX_COLS)
+    return math.ceil(len(labels) / rows)
 
 
 def caveat(fig, x, runs, *notes):
@@ -267,10 +274,11 @@ def e1(exp: Path):
         rows.append(row)
 
     fig, (a, b) = plt.subplots(1, 2, figsize=(COLUMN_IN, HEIGHT_IN), layout="constrained")
-    by = group(rows, lambda r: r["scheme"])
-    lim = max(r["rate"] for r in rows)
+    plotted = [r for r in rows if r["scheme"] in E1_PLOTTED]
+    by = group(plotted, lambda r: r["scheme"])
+    lim = max(r["rate"] for r in plotted)
     a.plot([0, lim], [0, lim], color=AXIS, linestyle="--", linewidth=0.6, zorder=1)  # all offered load served
-    for sc in SCHEMES:
+    for sc in E1_PLOTTED:
         if sc not in by:
             continue
         rs = sorted(by[sc], key=lambda r: r["rate"])
@@ -285,8 +293,8 @@ def e1(exp: Path):
     b.set_xlim(left=0)
     handles, labels = a.get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside upper center", ncol=legend_cols(labels))
-    notes = ["hollow: requests still pending, p95 of finalized only"] if any(r["pending_max"] > 0 for r in rows) else []
-    if any(math.isnan(r["p95"]) for r in rows):
+    notes = ["hollow: requests still pending, p95 of finalized only"] if any(r["pending_max"] > 0 for r in plotted) else []
+    if any(math.isnan(r["p95"]) for r in plotted):
         notes.append("no point: no request of the window finalized")
     caveat(fig, x, runs, *notes)
     d = out_dir(x)

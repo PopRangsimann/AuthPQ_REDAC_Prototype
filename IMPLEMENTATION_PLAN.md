@@ -397,7 +397,7 @@ pilot runs produce the same three files under `results/pilot/` for checking.
 | Fixed | n, t, adaptive batch sizing (`eq:batchtarget`), skew `s`, `p` — all from config |
 | Schemes | AuthPQ-REDAC, B-Li, B-Liu, B-Xue; ablation series A-NoBatch and A-NoCoalesce |
 | Measured | Completed redactions/s; p50 / p95 / p99 end-to-end latency; per-phase latency breakdown; knee throughput per scheme; rejection, stale, rebase and lock-conflict rates; ledger transactions per redaction; CPU use |
-| Outputs | `Fig2.pdf` (paper Fig. 2): (a) throughput vs λ, (b) p95 latency vs λ. Tables (not figures): knee throughput per scheme; per-phase latency breakdown at a fixed λ |
+| Outputs | `Fig2.pdf` (paper Fig. 2): (a) throughput vs λ, (b) p95 latency vs λ, for AuthPQ-REDAC and the three baselines only (the ablations stay in `Fig2.csv`; user decision 2026-12-14). Tables (not figures): knee throughput per scheme; per-phase latency breakdown at a fixed λ |
 
 ### E2 — Batch-authorization amortization
 Authorization latency is measured, as in the paper, from formation of the eligible snapshot
