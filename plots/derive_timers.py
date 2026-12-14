@@ -13,6 +13,11 @@ A p99.9 needs at least MIN_FOR_P999 values; with fewer, the maximum observed is 
 marked as such (it is the p99.9 estimate the sample supports, and too few for EC2 results).
 
   python3 -I plots/derive_timers.py --p 0.1 --m 256 --probe <runs...> --review <runs...>
+  python3 -I plots/derive_timers.py --pool --probe <runs...> --review <runs...>
+
+--pool takes the reviews of every run regardless of p and m (each run's full-batch rounds). Use
+it when the review time is not ordered by p and m, as on the pilot Mac, where its tail comes
+from sharing cores with the previous round's execution: one Δ_S that covers every setting.
 
 Each argument after --probe / --review is an experiment directory (results/<env>/raw/<name>)
 or a run directory; every run below it is read.
@@ -59,35 +64,40 @@ def probe_rtts(roots):
 
 
 def reviews(roots, p, m):
+    """Review times of full-batch rounds; p = m = None takes every run (--pool)."""
     out = []
     for d in run_dirs(roots):
         cfg = json.loads((d / "config" / "protocol.json").read_text())
-        if cfg["p"] != p or cfg["b_max"] != m:
+        if p is not None and (cfg["p"] != p or cfg["b_max"] != m):
             continue
         for line in (d / "rounds.jsonl").read_text().splitlines():
             r = json.loads(line)["report"]
-            if r.get("m") == m and not r.get("error"):
+            if r.get("m") == cfg["b_max"] and not r.get("error"):
                 out.append(r["review_ns"])
     return out
 
 
 def main(argv):
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    a.add_argument("--p", type=float, required=True, help="configured spot-check rate")
-    a.add_argument("--m", type=int, required=True, help="batch size Δ_S must cover (B_max)")
+    a.add_argument("--p", type=float, help="configured spot-check rate")
+    a.add_argument("--m", type=int, help="batch size Δ_S must cover (B_max)")
+    a.add_argument("--pool", action="store_true", help="every run's reviews, whatever its p and m")
     a.add_argument("--probe", nargs="+", required=True)
     a.add_argument("--review", nargs="+", required=True)
     x = a.parse_args(argv[1:])
+    if x.pool == (x.p is not None or x.m is not None) or (not x.pool and (x.p is None or x.m is None)):
+        a.error("give --p and --m, or --pool")
     rtts = probe_rtts(x.probe)
     rev = reviews(x.review, x.p, x.m)
     if not rtts or not rev:
-        raise SystemExit(f"no data: {len(rtts)} probe samples, {len(rev)} reviews at p = {x.p}, m = {x.m}")
+        raise SystemExit(f"no data: {len(rtts)} probe samples, {len(rev)} reviews")
     dnet, dnet_kind = quantile(rtts, Q)
     spot, spot_kind = quantile(rev, Q)
     out = {
         "delta_net_s": dnet / NS, "delta_net_from": f"{dnet_kind} of {len(rtts)} member-to-member round trips",
         "spot_check_s": spot / NS,
-        "spot_check_from": f"{spot_kind} of {len(rev)} reviews at p = {x.p:g}, m = {x.m}",
+        "spot_check_from": (f"{spot_kind} of {len(rev)} reviews over every run" if x.pool
+                            else f"{spot_kind} of {len(rev)} reviews at p = {x.p:g}, m = {x.m}"),
         "delta_s_s": (dnet + spot) / NS,
     }
     json.dump(out, sys.stdout, indent=2)

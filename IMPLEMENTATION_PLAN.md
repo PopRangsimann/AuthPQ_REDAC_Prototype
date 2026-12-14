@@ -1085,6 +1085,15 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     fewer than 10,000 reviews the pilot uses the maximum observed, flagged in the output; EC2
     must derive both again from its own runs. `deploy/besu/up.sh` now returns only after the
     first block (a test started right after a reset met a closed RPC port).
+    **Calibration result (pilot, 2026-12-14):** δ_net = p99.9 of 40,152 round trips = 0.352 ms.
+    Review times (full batches; ms): p = 0, m = 256: 33–64; p = 0.1, m = 256: 35–287;
+    p = 1, m = 256: 83–184; p = 0.1, m = 64: 13–476. The tail is not ordered by p or m: with
+    overlapping rounds a review shares the 8 cores with the previous round's shares and
+    sidecar checks. So the pilot uses one pooled value for every experiment, the slowest of
+    the 71 reviews: **Δ_S = 476 ms + δ_net → 477 ms** (was the 1 s placeholder), δ_net = 352 µs.
+    It covers every pilot setting and is larger than any single setting needs, so it counts
+    against AuthPQ-REDAC. With overlap, AuthPQ-REDAC kept up with the offered 8 req/s at
+    m = 256 and m = 64 (7.8–8.5 req/s finalized; it reached 5.7–6.7 req/s before).
 
 ---
 
