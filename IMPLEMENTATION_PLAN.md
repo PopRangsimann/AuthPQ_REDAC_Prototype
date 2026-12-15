@@ -1094,6 +1094,18 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     It covers every pilot setting and is larger than any single setting needs, so it counts
     against AuthPQ-REDAC. With overlap, AuthPQ-REDAC kept up with the offered 8 req/s at
     m = 256 and m = 64 (7.8–8.5 req/s finalized; it reached 5.7–6.7 req/s before).
+48. **Pilot rerun on the overlap code stopped; continue on EC2 (user decision 2026-12-15).**
+    The rerun of E1, E3, E2a, E2b on `f430194` (overlapping rounds, Δ_S = 477 ms) was stopped
+    by the user to move to EC2. State in `results/pilot/raw/`: E1 34 runs complete, E3 16 of 25,
+    E2a 8 of 18, E2b not started; the previous full pilot (`e084068`, sequential rounds, Δ_S
+    = 1 s) is kept as `pilot-*.on-e084068` with its figures in `figures/on-e084068/`. Most
+    failures were caused by `deploy/besu/up.sh`: its post-start wait had an unsourced 60 s
+    bound; while the Mac ran on a low battery the chain took longer to start and 45 runs failed
+    at reset (3 more on host sleep). Fixed in `8a855f0`: the wait uses the topology's
+    `start_timeout` (2 m), the bound the runner already uses. Lesson for EC2: no wait or limit
+    without a source, and keep the failure watch armed for the whole queue. Next: M9 (EC2
+    provisioning, smoke tests), then δ_net and Δ_S derived again from EC2 calibration runs
+    (`pilot_timers.json` → an EC2 copy), then M10.
 
 ---
 
