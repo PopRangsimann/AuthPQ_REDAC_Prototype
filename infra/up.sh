@@ -1,0 +1,36 @@
+#!/bin/sh
+# Create or update the EC2 cluster (infra/main.tf). Usage (repository root):
+#   sh infra/up.sh                 # create: region ap-southeast-1, one committee host
+#   MEMBER_HOSTS=2 sh infra/up.sh  # add committee host 2 (members 17-32, E2b only); 1 removes it
+# The chosen region, zone and SSH source are kept in infra/cluster.auto.tfvars, so later
+# applies (and infra/down.sh) use the same ones. Then: sh infra/setup.sh
+. infra/common.sh
+aws sts get-caller-identity >/dev/null
+VARS=infra/cluster.auto.tfvars
+if [ ! -f "$VARS" ]; then
+  REGION=${REGION:-ap-southeast-1}
+  TYPES="c7g.2xlarge c7g.xlarge c7g.4xlarge"
+  # A zone that offers all three instance types.
+  AZ=$(for t in $TYPES; do
+    aws ec2 describe-instance-type-offerings --region "$REGION" --location-type availability-zone \
+      --filters Name=instance-type,Values="$t" --query 'InstanceTypeOfferings[].Location' --output text | tr '\t' '\n' | sort -u
+  done | sort | uniq -c | awk '$1 == 3 {print $2}' | head -1)
+  [ -n "$AZ" ] || { echo "up: no zone in $REGION offers $TYPES" >&2; exit 1; }
+  MYIP=$(curl -fsS https://checkip.amazonaws.com)
+  printf 'region = "%s"\naz = "%s"\nadmin_cidr = "%s/32"\n' "$REGION" "$AZ" "$MYIP" > "$VARS"
+fi
+REGION=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
+N=${MEMBER_HOSTS:-1}
+NEED=$((8 + 4 * 4 + N * 16))
+for code in L-1216C47A L-34B43A08; do   # on-demand standard vCPUs; spot standard vCPUs
+  LIMIT=$(aws service-quotas get-service-quota --region "$REGION" --service-code ec2 --quota-code $code \
+    --query 'Quota.Value' --output text 2>/dev/null || echo unknown)
+  echo "quota $code: $LIMIT vCPUs (cluster needs at most $NEED)"
+  case $LIMIT in unknown) ;; *) [ "${LIMIT%.*}" -ge "$NEED" ] || { echo "up: vCPU quota too low" >&2; exit 1; } ;; esac
+done
+mkdir -p infra/.ssh && chmod 700 infra/.ssh
+[ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C authpq-ec2 -f "$KEY"
+cat "$VARS"
+terraform -chdir=infra init -input=false >/dev/null
+terraform -chdir=infra apply -input=false -auto-approve -var "member_hosts=$N" -var "public_key_path=.ssh/authpq_ec2.pub"
+terraform -chdir=infra output public_ips

@@ -1,0 +1,94 @@
+{
+  "name": "E1",
+  "env": "ec2",
+  "seed": 1,
+  "repeats": 3,
+  "warmup": "20s",
+  "window": "60s",
+  "drain": "90s",
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0.1,
+    "delta_s": "250ms",
+    "delta_net": "100ms",
+    "w_r": "2m",
+    "delta_clk": "10ms",
+    "b_min": 1,
+    "b_max": 256,
+    "t_max": "10s",
+    "w_lambda": "10s",
+    "lock_timeout": "20s",
+    "transitions": "per_batch",
+    "scheme": "authpq",
+    "sources": {
+      "n": "n = 7: the smallest committee with f = 2, the middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6) and the committee of the EC2 calibration; fixed for E1 and E3",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "p_cfg = 0.1: each invalid VPS attestation is caught by at least one of the n − f = 5 honest members with probability 1 − 0.9^5 = 0.41, so a VPS that issues k invalid attestations escapes with 0.59^k (< 1 % at k = 9); its cost is small on EC2 (review ≤ 71 ms per round at m = 256, EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); E2a brackets it with p ∈ {0, 1}",
+      "delta_s": "Δ_S > spot-check time + δ_net (paper): the members' review (spot checks included) took at most 71 ms at p = 0.1 and m = 256 (EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); at p = 1 another ≈ 230 spot checks of ≈ 0.3 ms each (two ML-DSA-65 verifies plus the policy check) bring it to ≈ 0.15 s; 0.15 s + δ_net = 0.25 s covers every E1–E3 point, and replaces the 1 s pilot placeholder (finding 46). E2a's p = 1, m = 256 rounds check it (review must stay below Δ_S − δ_net)",
+      "delta_net": "δ_net = 100 ms bounds a member-to-member message including its handling: in-cluster RTT ≤ 0.32 ms (ping, results/ec2-us-east-1-calibration/ping-useast1.txt), but the coordinator's slowest review call (a ≈ 0.8 MB snapshot at m = 256) took 71 ms (EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); a tighter bound would let the anti-censorship rule refuse snapshots for delays that are not censorship",
+      "w_r": "E1: twice the p99 end-to-end latency at the most loaded calibration point (61.6 s at 32 req/s, at the knee; EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)), so a request still queued near the knee is not refused as stale; refusals past it are the overload behaviour E1 measures",
+      "delta_clk": "every host runs chrony against the Amazon Time Sync Service; measured offsets ≤ 2 µs and RMS offset ≤ 19 µs on all seven hosts (results/ec2-us-east-1-calibration/hosts-20261214T113130Z.txt); 10 ms is ≥ 500× that, and the load generator and VPS share one host",
+      "b_min": "a round may start with a single request (adaptive sizing, eq:batchtarget); no request waits for a batch to fill",
+      "b_max": "largest m of the E2a sweep (plan §8)",
+      "t_max": "eq:batchtarget m̂ = ⌈λ̂·T_max⌉: rounds run one after another, so the queue at a round's start holds the arrivals of one round; T_max = 10 s exceeds the longest measured round (9.3 s at m = 256 with Δ_S = 1 s, EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)), so m̂ ≥ the queue and every round takes all waiting requests up to B_max; a request becomes overdue (anti-censorship rule) only if it misses a whole round. With B_min = 1 T_max adds no waiting",
+      "w_lambda": "W_λ = T_max: λ̂·T_max then equals the arrivals of the last T_max seconds, which covers the queue built during one round (≤ T_max), and at 1 req/s it averages ≈ 10 arrivals",
+      "lock_timeout": "20 s: ec2-calibrate2 (ap-southeast-1, 2026-12-14) measured lock + share collection at most 7.7 s over every AuthPQ-REDAC round; the timeout is kept above twice that plus one 1 s block, a whole number of seconds (the contract counts seconds)",
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
+    }
+  },
+  "workload": {
+    "n_batches": 100,
+    "n_tx_per_batch": 64,
+    "payload_bytes": 256,
+    "n_policies": 4,
+    "n_requesters": 16,
+    "skew": 0.8,
+    "rate": 16
+  },
+  "schemes": [
+    "authpq",
+    "b-li",
+    "b-liu",
+    "b-xue"
+  ],
+  "points": [
+    {
+      "rate": 6
+    },
+    {
+      "rate": 12
+    },
+    {
+      "rate": 18
+    },
+    {
+      "rate": 24
+    },
+    {
+      "rate": 30
+    },
+    {
+      "rate": 72
+    }
+  ],
+  "sources": {
+    "name": "E1 (end-to-end scalability), paper Fig. 2",
+    "env": "EC2 layout of decisions D3 (b), D8 (a) and D4 (a): c7g in one cluster placement group, ap-southeast-1 (config/topology/ec2.json); reported results (ground rule 7)",
+    "seed": "any fixed value; run k of a point uses seed + k, recorded so the run order and workload are reproducible",
+    "repeats": "R = 3, the fewest that give a Student-t 95 % interval (t = 4.30); E1's latency varies most between runs. Wall time ≈ 3.5 h for 72 runs (§8: CI half-width reported per point)",
+    "warmup": "covers two W_λ windows (2 × 10 s) so λ̂ has settled, and at least two rounds",
+    "window": "60 s: at least 7 rounds at the longest round (≈ 8 s at m = 256), and ≥ 480 requests per point from 8 req/s up",
+    "drain": "90 s: past the p99 latency of every calibration point up to the knee (≤ 61.6 s, EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)), so latency below the knee is not censored; requests still pending after it are counted as pending",
+    "schemes": "AuthPQ-REDAC and the three baselines (Fig. 2; user decision 2026-12-14 keeps the ablations out of the figure). The ablations are not run in E1 to save ≈ 1.7 h: A-NoBatch is E2a's m = 1 point and A-NoCoalesce is in E3, both at the same protocol values",
+    "points": "from ec2-calibrate2 (ap-southeast-1, 2026-12-14) by the rule fixed before it ran: the knee of a scheme is the highest ladder rate with throughput ≥ 0.95 × offered (and, for AuthPQ-REDAC, m_max < B_max = 256). Knees: AuthPQ-REDAC λ_A = 24 req/s (at 32 m reached 256; capacity ≈ 30 req/s at 40–64), B-Li 16, B-Liu 48, B-Xue 48, so λ_hi = 48. Points {λ_A/4, λ_A/2, 3λ_A/4, λ_A, 1.25 λ_A, 1.5 max(λ_A, λ_hi)} = {6, 12, 18, 24, 30, 72}; none within 15 % of another. 72 is past every scheme's knee (B-Liu and B-Xue collapsed at 64). The paper's 100–5,000 req/s is beyond this cluster's chain and sequential rounds",
+    "rate": "overridden by every point",
+    "n_batches": "100 batches of 64 (6,400 transactions): E3's range then spans |Ω_r|/m from ≈ 0.74 (s = 0) to ≈ 0.42 (s = 1.2) (pilot, finding 45), and the setup takes seconds; one sensitivity point in E3",
+    "n_tx_per_batch": "m = 64, the paper's executable batch (E3); the block gas limit is set so it never binds (deploy/besu/qbft-config.json), so it does not constrain this value",
+    "payload_bytes": "256 B, the order of one ordinary transaction (a Bitcoin P2PKH transfer with one input and two outputs is ≈ 226 B); payload size only changes hashing and staging cost",
+    "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}"
+  }
+}

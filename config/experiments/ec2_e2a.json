@@ -1,0 +1,165 @@
+{
+  "name": "E2a",
+  "env": "ec2",
+  "seed": 1,
+  "repeats": 2,
+  "warmup": "20s",
+  "window": "45s",
+  "drain": "10s",
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0.1,
+    "delta_s": "250ms",
+    "delta_net": "100ms",
+    "w_r": "5m",
+    "delta_clk": "10ms",
+    "b_min": 1,
+    "b_max": 256,
+    "t_max": "60s",
+    "w_lambda": "10s",
+    "lock_timeout": "20s",
+    "transitions": "per_batch",
+    "scheme": "authpq",
+    "sources": {
+      "n": "n = 7: the smallest committee with f = 2, the middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6) and the committee of the EC2 calibration; fixed for E1 and E3",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "p_cfg = 0.1: each invalid VPS attestation is caught by at least one of the n − f = 5 honest members with probability 1 − 0.9^5 = 0.41, so a VPS that issues k invalid attestations escapes with 0.59^k (< 1 % at k = 9); its cost is small on EC2 (review ≤ 71 ms per round at m = 256, EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); E2a brackets it with p ∈ {0, 1}",
+      "delta_s": "Δ_S > spot-check time + δ_net (paper): the members' review (spot checks included) took at most 71 ms at p = 0.1 and m = 256 (EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); at p = 1 another ≈ 230 spot checks of ≈ 0.3 ms each (two ML-DSA-65 verifies plus the policy check) bring it to ≈ 0.15 s; 0.15 s + δ_net = 0.25 s covers every E1–E3 point, and replaces the 1 s pilot placeholder (finding 46). E2a's p = 1, m = 256 rounds check it (review must stay below Δ_S − δ_net)",
+      "delta_net": "δ_net = 100 ms bounds a member-to-member message including its handling: in-cluster RTT ≤ 0.32 ms (ping, results/ec2-us-east-1-calibration/ping-useast1.txt), but the coordinator's slowest review call (a ≈ 0.8 MB snapshot at m = 256) took 71 ms (EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); a tighter bound would let the anti-censorship rule refuse snapshots for delays that are not censorship",
+      "w_r": "E2/E3: longer than the whole run (warm-up + window + drain), so no request goes stale while it waits under the in-flight bound; staleness under load is measured in E1",
+      "delta_clk": "every host runs chrony against the Amazon Time Sync Service; measured offsets ≤ 2 µs and RMS offset ≤ 19 µs on all seven hosts (results/ec2-us-east-1-calibration/hosts-20261214T113130Z.txt); 10 ms is ≥ 500× that, and the load generator and VPS share one host",
+      "b_min": "overridden by every point: B_min = B_max = m (adaptive sizing off, plan §6)",
+      "b_max": "overridden by every point: B_min = B_max = m (adaptive sizing off, plan §6)",
+      "t_max": "E2/E3 fix the batch size (B_min = B_max = m), so T_max only decides when a request counts as overdue: 60 s exceeds the time to fill the largest batch (256 at 32 req/s: 8 s) and the queueing under the in-flight bound (4·B_max / ≈ 34 req/s ≈ 30 s), so no request is overdue in steady state",
+      "w_lambda": "W_λ = T_max: λ̂·T_max then equals the arrivals of the last T_max seconds, which covers the queue built during one round (≤ T_max), and at 1 req/s it averages ≈ 10 arrivals",
+      "lock_timeout": "20 s: ec2-calibrate2 (ap-southeast-1, 2026-12-14) measured lock + share collection at most 7.7 s over every AuthPQ-REDAC round; the timeout is kept above twice that plus one 1 s block, a whole number of seconds (the contract counts seconds)",
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
+    }
+  },
+  "workload": {
+    "n_batches": 100,
+    "n_tx_per_batch": 64,
+    "payload_bytes": 256,
+    "n_policies": 4,
+    "n_requesters": 16,
+    "skew": 0.8,
+    "rate": 32,
+    "outstanding_batches": 4
+  },
+  "schemes": [
+    "authpq"
+  ],
+  "points": [
+    {
+      "b_min": 1,
+      "b_max": 1,
+      "p": 0
+    },
+    {
+      "b_min": 1,
+      "b_max": 1,
+      "p": 0.1
+    },
+    {
+      "b_min": 1,
+      "b_max": 1,
+      "p": 1
+    },
+    {
+      "b_min": 8,
+      "b_max": 8,
+      "p": 0
+    },
+    {
+      "b_min": 8,
+      "b_max": 8,
+      "p": 0.1
+    },
+    {
+      "b_min": 8,
+      "b_max": 8,
+      "p": 1
+    },
+    {
+      "b_min": 32,
+      "b_max": 32,
+      "p": 0
+    },
+    {
+      "b_min": 32,
+      "b_max": 32,
+      "p": 0.1
+    },
+    {
+      "b_min": 32,
+      "b_max": 32,
+      "p": 1
+    },
+    {
+      "b_min": 64,
+      "b_max": 64,
+      "p": 0
+    },
+    {
+      "b_min": 64,
+      "b_max": 64,
+      "p": 0.1
+    },
+    {
+      "b_min": 64,
+      "b_max": 64,
+      "p": 1
+    },
+    {
+      "b_min": 128,
+      "b_max": 128,
+      "p": 0
+    },
+    {
+      "b_min": 128,
+      "b_max": 128,
+      "p": 0.1
+    },
+    {
+      "b_min": 128,
+      "b_max": 128,
+      "p": 1
+    },
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 0
+    },
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 0.1
+    },
+    {
+      "b_min": 256,
+      "b_max": 256,
+      "p": 1
+    }
+  ],
+  "sources": {
+    "name": "E2a (authorization cost against batch size m), paper Fig. 3 (a)",
+    "env": "EC2 layout of decisions D3 (b), D8 (a) and D4 (a): c7g in one cluster placement group, ap-southeast-1 (config/topology/ec2.json); reported results (ground rule 7)",
+    "seed": "any fixed value; run k of a point uses seed + k, recorded so the run order and workload are reproducible",
+    "repeats": "R = 2: E2a's quantity is a per-run median over every round in the window (≥ 5 rounds at m = 256, dozens at small m), whose run-to-run spread is small; a third repeat would add 0.6 h. Wall time ≈ 1.3 h for 36 runs",
+    "warmup": "at 32 req/s the largest batch (256) fills in 8 s and its round takes ≈ 8 s, so 20 s puts the first full round before the window",
+    "window": "45 s: ≥ 5 rounds at m = 256 and ≥ 30 at m ≤ 32 per run",
+    "drain": "E2/E3 are read from the rounds and counters inside the window; requests still in flight after it are not part of their metrics, so the drain is kept short",
+    "schemes": "AuthPQ-REDAC only; m = 1 is the A-NoBatch point (plan §6); the baselines' per-request references come from E2b at the same n (their cost does not depend on m)",
+    "points": "m ∈ {1, 8, 32, 64, 128, 256} (paper) with adaptive sizing off (B_min = B_max = m), crossed with p ∈ {0, p_cfg = 0.1, 1} (plan §6 extra series)",
+    "rate": "32 req/s: AuthPQ-REDAC alone (no baseline on the chain), at the rate the EC2 chain carried with no late block (EC2 calibration of 2026-12-14 (identical c7g cluster in us-east-1, results/ec2-us-east-1-calibration; 183 rounds, n = 7, m up to 256)); it fills the largest batch in 8 s, well within T_max = 60 s, and keeps the in-flight bound full at every m",
+    "outstanding_batches": "4: a round takes m = B_max requests and the next m arrive while it runs, so 2·B_max in flight keep every round full; 4·B_max leaves room for the requests a round defers (two on one transaction) without a growing backlog (plan §9.1 finding 42). The coordinator takes the oldest requests first, so each batch is still m consecutive draws of the same stream",
+    "n_batches": "100 batches of 64 (6,400 transactions): E3's range then spans |Ω_r|/m from ≈ 0.74 (s = 0) to ≈ 0.42 (s = 1.2) (pilot, finding 45), and the setup takes seconds; one sensitivity point in E3",
+    "n_tx_per_batch": "m = 64, the paper's executable batch (E3); the block gas limit is set so it never binds (deploy/besu/qbft-config.json), so it does not constrain this value",
+    "payload_bytes": "256 B, the order of one ordinary transaction (a Bitcoin P2PKH transfer with one input and two outputs is ≈ 226 B); payload size only changes hashing and staging cost",
+    "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}"
+  }
+}

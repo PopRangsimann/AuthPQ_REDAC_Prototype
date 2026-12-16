@@ -35,8 +35,12 @@ type Sweep struct {
 	Reset      []string // command that starts a fresh chain (empty genesis), run before every run
 	ChainLogs  []string // optional command printing the validators' logs; saved as logs/chain.log
 	Log        io.Writer
+	// Remote, if set, runs the nodes of other hosts there (decision D3); nil runs every node
+	// on this host.
+	Remote *Remote
 
-	startup, stopWait time.Duration // from the topology
+	startup, stopWait time.Duration   // from the topology
+	staged            map[string]bool // remote hosts that hold this sweep's programs
 	readyBlocks       int
 	period            time.Duration // from the network file
 }
@@ -113,6 +117,11 @@ func (s Sweep) Run(ctx context.Context) error {
 	if s.period, err = BlockPeriod(s.Network); err != nil {
 		return err
 	}
+	if s.Remote != nil { // remote hosts receive files at the paths given here
+		if err := absPaths(&s.Results, &s.Params, &s.Root); err != nil {
+			return err
+		}
+	}
 	dir := filepath.Join(s.Results, x.Env, "raw", x.Name)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return err
@@ -124,6 +133,18 @@ func (s Sweep) Run(ctx context.Context) error {
 	defer os.RemoveAll(bin)
 	if err := Build(s.Root, bin); err != nil {
 		return err
+	}
+	if s.Remote != nil {
+		// The programs are copied to a host before its first run (stageCluster): hosts that no
+		// run of this sweep uses need not be running.
+		s.staged = map[string]bool{}
+		defer func() {
+			var hosts []string
+			for h := range s.staged {
+				hosts = append(hosts, h)
+			}
+			_ = s.Remote.removeAll(hosts, bin)
+		}()
 	}
 	tasks := Plan(x)
 	if err := writeJSON(filepath.Join(dir, "plan.json"), tasks); err != nil {
@@ -268,6 +289,9 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 		return sum, err
 	}
 	defer os.RemoveAll(tmp)
+	if s.Remote != nil { // the run's keys and payload stores on the other hosts too
+		defer func() { _ = s.Remote.removeAll(s.Remote.Hosts(tp), tmp) }()
+	}
 	keys, data := filepath.Join(tmp, "keys"), filepath.Join(tmp, "data")
 	if err := os.MkdirAll(data, dirPerm); err != nil {
 		return sum, err
@@ -277,7 +301,7 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 		return sum, err
 	}
 	c, err := StartCluster(ClusterSpec{Bin: bin, Config: cfgPath, Params: s.Params, Topology: topoPath,
-		Policies: polPath, Keys: keys, Data: data, Startup: s.startup}, s.stopWait)
+		Policies: polPath, Keys: keys, Data: data, Startup: s.startup, Remote: s.Remote, Staged: s.staged}, s.stopWait)
 	if err != nil { // keep every log, so a failed setup (a stalled write, a program that exited) can be diagnosed
 		var logErr error
 		if c != nil {

@@ -512,7 +512,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | ✅ Done 2026-12-13: ablations 2026-12-12; baselines B-Li, B-Liu, B-Xue built and tested on the approved models (Q3 approved 2026-12-13; implementation choices I1–I9 in `docs/baselines.md`) |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
-| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
+| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | In progress 2026-12-14: `infra/` (Terraform, setup, run, fetch, teardown), `config/topology/ec2.json`, remote start of nodes over SSH with CPU pinning (`internal/orchestrate/remote.go`), `chronyc tracking` recorded per host; not yet run on AWS |
 | M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
 
@@ -1076,8 +1076,11 @@ The proposed default is what the plan above assumes. Nothing is fixed until you 
 Status (2026-12-11): **D1** — (a) in use; you chose its ring version in M2.
 **D6 confirmed** — (i) validator sidecars with 3-of-4 attestations. **D7 confirmed** — (i)
 shares on the PBN as the paper specifies (≈ 10.5 KB per share: 7.2 KB packed partial + 3.3 KB
-ML-DSA-65 signature; the earlier ≈ 20 KB figure assumed 32-bit coefficients). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3, D4, D5,
-D8 open** (needed at M6 and M9).
+ML-DSA-65 signature; the earlier ≈ 20 KB figure assumed 32-bit coefficients). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3 decided 2026-12-14: (b)**
+— separate instances per role group (orchestrator with VPS and load generator; four validator
+hosts, each with its sidecar; two committee hosts, one pinned vCPU per member up to n = 32;
+`infra/main.tf`, `config/topology/ec2.json`). **D8 decided 2026-12-14: (a)** — `arm64` Graviton
+(`c7g`). **D4, D5 open.**
 
 | # | Decision | Options | Proposed default |
 |---|---|---|---|

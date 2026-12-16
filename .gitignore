@@ -29,3 +29,9 @@ __pycache__/
 
 # Generated Besu network (keys, genesis): regenerate with deploy/besu/generate.sh
 /deploy/besu/network/
+
+# EC2 operator key and known hosts (infra/up.sh creates them)
+/infra/.ssh/
+
+# Region, zone and SSH source of the current cluster (infra/up.sh)
+/infra/cluster.auto.tfvars

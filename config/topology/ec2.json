@@ -1,0 +1,208 @@
+{
+ "members": [
+  {
+   "listen": "10.42.1.21:7101",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "0"
+  },
+  {
+   "listen": "10.42.1.21:7102",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "1"
+  },
+  {
+   "listen": "10.42.1.21:7103",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "2"
+  },
+  {
+   "listen": "10.42.1.21:7104",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "3"
+  },
+  {
+   "listen": "10.42.1.21:7105",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "4"
+  },
+  {
+   "listen": "10.42.1.21:7106",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "5"
+  },
+  {
+   "listen": "10.42.1.21:7107",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "6"
+  },
+  {
+   "listen": "10.42.1.21:7108",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "7"
+  },
+  {
+   "listen": "10.42.1.21:7109",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "8"
+  },
+  {
+   "listen": "10.42.1.21:7110",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "9"
+  },
+  {
+   "listen": "10.42.1.21:7111",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "10"
+  },
+  {
+   "listen": "10.42.1.21:7112",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "11"
+  },
+  {
+   "listen": "10.42.1.21:7113",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "12"
+  },
+  {
+   "listen": "10.42.1.21:7114",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "13"
+  },
+  {
+   "listen": "10.42.1.21:7115",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "14"
+  },
+  {
+   "listen": "10.42.1.21:7116",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "15"
+  },
+  {
+   "listen": "10.42.1.22:7117",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "0"
+  },
+  {
+   "listen": "10.42.1.22:7118",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "1"
+  },
+  {
+   "listen": "10.42.1.22:7119",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "2"
+  },
+  {
+   "listen": "10.42.1.22:7120",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "3"
+  },
+  {
+   "listen": "10.42.1.22:7121",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "4"
+  },
+  {
+   "listen": "10.42.1.22:7122",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "5"
+  },
+  {
+   "listen": "10.42.1.22:7123",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "6"
+  },
+  {
+   "listen": "10.42.1.22:7124",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "7"
+  },
+  {
+   "listen": "10.42.1.22:7125",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "8"
+  },
+  {
+   "listen": "10.42.1.22:7126",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "9"
+  },
+  {
+   "listen": "10.42.1.22:7127",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "10"
+  },
+  {
+   "listen": "10.42.1.22:7128",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "11"
+  },
+  {
+   "listen": "10.42.1.22:7129",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "12"
+  },
+  {
+   "listen": "10.42.1.22:7130",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "13"
+  },
+  {
+   "listen": "10.42.1.22:7131",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "14"
+  },
+  {
+   "listen": "10.42.1.22:7132",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "15"
+  }
+ ],
+ "sidecars": [
+  {
+   "listen": "10.42.1.11:7200",
+   "rpc": "ws://10.42.1.11:8546",
+   "cpus": "3"
+  },
+  {
+   "listen": "10.42.1.12:7200",
+   "rpc": "ws://10.42.1.12:8546",
+   "cpus": "3"
+  },
+  {
+   "listen": "10.42.1.13:7200",
+   "rpc": "ws://10.42.1.13:8546",
+   "cpus": "3"
+  },
+  {
+   "listen": "10.42.1.14:7200",
+   "rpc": "ws://10.42.1.14:8546",
+   "cpus": "3"
+  }
+ ],
+ "vps": {
+  "listen": "10.42.1.10:7300",
+  "rpc": "ws://10.42.1.11:8546",
+  "cpus": "0-1"
+ },
+ "max_frame": 16777216,
+ "call_timeout": "2m",
+ "write_timeout": "1m",
+ "start_timeout": "2m",
+ "stop_timeout": "3m",
+ "ready_blocks": 10,
+ "_sources": {
+  "members": "EC2, decision D3 (b): members 1–16 run on committee host 1 (10.42.1.21) and 17–32 on host 2 (10.42.1.22; infra/main.tf), member k pinned to vCPU (k − 1) mod 16, so every member has its own vCPU up to n = 32 (Graviton: one vCPU is one core) and host 2 is needed only at n > 16 (E2b), which saves its cost elsewhere; member k listens on port 7100 + k and follows validator ((k − 1) mod 4) + 1, as locally",
+  "sidecars": "decision D6: sidecar i runs on validator host i beside its Besu validator and follows it; pinned to vCPU 3, Besu to vCPUs 0–2 (infra/remote/reset-chain.sh)",
+  "vps": "EC2: the VPS runs on the orchestrator host, pinned to vCPUs 0–1; the runner and the load generator use the other six; it reads through validator 1",
+  "max_frame": "16 MiB, as locally (config/topology/local.json): far above the largest message of the pilot runs",
+  "call_timeout": "as locally: must exceed write_timeout, since member.contribute includes one ledger write; twice it",
+  "write_timeout": "as locally: functional bound on one ledger write (a 1 s block plus queueing)",
+  "start_timeout": "as locally: Besu validators reach their first block, and a node connects and syncs its replica, in seconds; not part of any measurement",
+  "stop_timeout": "as locally: a member finishes the round it is in before it exits, bounded by call_timeout plus margin; not part of any measurement",
+  "ready_blocks": "as locally: 10 consecutive on-time blocks on every validator (10 s at the 1 s period, more than twice requesttimeoutseconds = 4 s); every run records its window's late blocks"
+ }
+}

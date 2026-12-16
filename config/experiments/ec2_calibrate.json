@@ -1,0 +1,100 @@
+{
+  "name": "ec2-calibrate",
+  "env": "ec2",
+  "seed": 1,
+  "repeats": 1,
+  "warmup": "20s",
+  "window": "60s",
+  "drain": "2m",
+  "protocol": {
+    "n": 7,
+    "t": 5,
+    "p": 0.1,
+    "delta_s": "1s",
+    "delta_net": "100ms",
+    "w_r": "2m",
+    "delta_clk": "1s",
+    "b_min": 1,
+    "b_max": 256,
+    "t_max": "2s",
+    "w_lambda": "10s",
+    "lock_timeout": "30s",
+    "transitions": "per_batch",
+    "scheme": "authpq",
+    "sources": {
+      "n": "pilot: middle of the E2b sweep {4, 7, 10, 16, 32} (plan §6); the value for E1 and E3 is fixed before the EC2 runs",
+      "t": "t = n − f with f = ⌊(n − 1)/3⌋ (paper Section III-A)",
+      "p": "pilot placeholder: p_cfg is not decided yet (plan §8); E2a brackets it with p ∈ {0, 1}",
+      "delta_s": "pilot placeholder, not measured; derived from the measured spot-check time + δ_net after this pilot (plan §8)",
+      "delta_net": "pilot placeholder; measured after this pilot (plan §8)",
+      "w_r": "pilot: twice the drain bound's order, so a request queued under moderate overload is not refused as stale; derived after this pilot (plan §8)",
+      "delta_clk": "pilot: every process shares the host's clock; the Besu VM clock was measured 0.6 s off the host (2026-12-12)",
+      "b_min": "pilot: a round may start with a single request (adaptive sizing, eq:batchtarget)",
+      "b_max": "largest m of the E2a sweep (plan §8)",
+      "t_max": "pilot placeholder; set by calibration (plan §8)",
+      "w_lambda": "pilot placeholder; set by calibration (plan §8)",
+      "lock_timeout": "pilot placeholder, a whole number of seconds; derived from the measured share-collection time (plan §8)",
+      "transitions": "the paper's protocol: one coalesced transition per touched batch",
+      "scheme": "the protocol the nodes run; each baseline sets its own (config.SchemeOverrides, docs/baselines.md)"
+    }
+  },
+  "workload": {
+    "n_batches": 100,
+    "n_tx_per_batch": 64,
+    "payload_bytes": 256,
+    "n_policies": 4,
+    "n_requesters": 16,
+    "skew": 0.8,
+    "rate": 1
+  },
+  "schemes": [
+    "authpq"
+  ],
+  "points": [
+    {
+      "rate": 1
+    },
+    {
+      "rate": 2
+    },
+    {
+      "rate": 4
+    },
+    {
+      "rate": 6
+    },
+    {
+      "rate": 8
+    },
+    {
+      "rate": 12
+    },
+    {
+      "rate": 16
+    },
+    {
+      "rate": 24
+    },
+    {
+      "rate": 32
+    }
+  ],
+  "sources": {
+    "name": "M10 calibration ladder on EC2 (plan ground rule 7: calibration is redone on EC2, since saturation depends on the hardware): locates the saturation point before the EC2 rates of E1, E2 and E3 are chosen",
+    "env": "EC2 layout of decisions D3 (b) and D8 (a) (infra/main.tf); calibration itself is not a reported result",
+    "seed": "any fixed value; recorded so the run order and workload are reproducible",
+    "repeats": "calibration: one run per rate is enough to locate the saturation point",
+    "warmup": "as the pilot: covers two W_λ windows so the rate estimate λ̂ has settled, and several rounds",
+    "window": "as the pilot: about 15 rounds at the estimated round time (≈ 4 s), long enough to show whether the backlog grows",
+    "drain": "pilot bound on waiting for requests in flight after the window; requests still pending are counted as pending, not dropped",
+    "schemes": "calibration of the proposed scheme only; the ablations and baselines are run at the chosen rates",
+    "points": "the pilot's ladder (1–16 req/s; local knee near 6 req/s) extended to 24 and 32 req/s, since members have their own vCPUs and validators their own hosts on EC2",
+    "n_batches": "as the pilot: 100 batches (6,400 transactions) keeps the setup to seconds on the laptop; set from the measurement window for EC2 (plan §8)",
+    "n_tx_per_batch": "as the pilot: m = 64 of the paper's E3; derived from the block gas limit for EC2 (plan §8)",
+    "payload_bytes": "placeholder as in the pilot; a cited application value is chosen before EC2 (plan §8)",
+    "n_policies": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "n_requesters": "stated; does not affect the cryptographic cost per request (plan §8)",
+    "skew": "middle of the E3 range {0, 0.4, 0.8, 1.2}",
+    "rate": "overridden by every point"
+  }
+}

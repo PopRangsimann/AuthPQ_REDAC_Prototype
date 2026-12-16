@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"authpq-redac/internal/deploy"
 	"authpq-redac/internal/node"
 )
 
@@ -19,6 +20,12 @@ type ClusterSpec struct {
 	Keys     string // dealer output directory (created by the dealer)
 	Data     string // payload stores
 	Startup  time.Duration
+	// Remote, if set, starts nodes whose listen host is not this machine on that host; their
+	// files are copied there first (Remote.Stage). Nil runs every node here.
+	Remote *Remote
+	// Staged records the remote hosts that already hold the programs (Bin); a host not in it
+	// receives them with its first run's files, and is added.
+	Staged map[string]bool
 }
 
 // Cluster is one run's running programs.
@@ -52,12 +59,24 @@ func StartCluster(s ClusterSpec, stopTimeout time.Duration) (*Cluster, error) {
 	args := func(key string, extra ...string) []string {
 		return append(append(append([]string{}, common...), "-key", filepath.Join(s.Keys, key)), extra...)
 	}
+	if s.Remote != nil {
+		if err := stageCluster(s, e.Topo, deployment); err != nil {
+			return nil, err
+		}
+	}
+	// startAt starts a node on the host of its listen address, pinned to its CPUs if set.
+	startAt := func(ep deploy.Endpoint, program, name string, args ...string) (*Proc, error) {
+		if h := HostOf(ep.Listen); s.Remote != nil && !IsLocal(h) {
+			return s.Remote.Start(h, ep.CPUs, bin(program), name, args...)
+		}
+		return StartPinned(ep.CPUs, bin(program), name, args...)
+	}
 	fail := func(err error) (*Cluster, error) {
 		_ = c.Stop(stopTimeout)
 		return c, err
 	}
 	for i := range e.Topo.Sidecars {
-		p, err := Start(bin(BinSidecar), fmt.Sprintf("sidecar-%d", i+1), args(node.SidecarKeyFile(i+1), "-data", s.Data)...)
+		p, err := startAt(e.Topo.Sidecars[i], BinSidecar, fmt.Sprintf("sidecar-%d", i+1), args(node.SidecarKeyFile(i+1), "-data", s.Data)...)
 		if err != nil {
 			return fail(err)
 		}
@@ -67,7 +86,7 @@ func StartCluster(s ClusterSpec, stopTimeout time.Duration) (*Cluster, error) {
 		}
 	}
 	for k := 1; k <= len(e.Topo.Members); k++ {
-		p, err := Start(bin(BinMember), fmt.Sprintf("member-%d", k), args(node.MemberKeyFile(k), "-data", s.Data)...)
+		p, err := startAt(e.Topo.Members[k-1], BinMember, fmt.Sprintf("member-%d", k), args(node.MemberKeyFile(k), "-data", s.Data)...)
 		if err != nil {
 			return fail(err)
 		}
@@ -78,13 +97,51 @@ func StartCluster(s ClusterSpec, stopTimeout time.Duration) (*Cluster, error) {
 			return fail(err)
 		}
 	}
-	if c.VPS, err = Start(bin(BinVPS), "vps", args(node.VPSKeyFile)...); err != nil {
+	if c.VPS, err = startAt(e.Topo.VPS, BinVPS, "vps", args(node.VPSKeyFile)...); err != nil {
 		return fail(err)
 	}
 	if err := c.VPS.WaitListening(e.Topo.VPS.Listen, s.Startup); err != nil {
 		return fail(err)
 	}
 	return c, nil
+}
+
+// stageCluster copies to each remote host what its nodes read: the configuration files, the
+// deployment, and the key file of each node placed there (no other node's key), and creates
+// the payload-store directory. The programs are staged once per sweep (Sweep.Run).
+func stageCluster(s ClusterSpec, t deploy.Topology, deployment string) error {
+	keys := map[string][]string{}
+	add := func(ep deploy.Endpoint, key string) {
+		if h := HostOf(ep.Listen); !IsLocal(h) {
+			keys[h] = append(keys[h], filepath.Join(s.Keys, key))
+		}
+	}
+	for i, ep := range t.Sidecars {
+		add(ep, node.SidecarKeyFile(i+1))
+	}
+	for k, ep := range t.Members {
+		add(ep, node.MemberKeyFile(k+1))
+	}
+	add(t.VPS, node.VPSKeyFile)
+	for _, h := range s.Remote.Hosts(t) {
+		files := append([]string{s.Config, s.Params, s.Topology, deployment}, keys[h]...)
+		if !s.Staged[h] {
+			files = append(files, s.Bin)
+		}
+		err := withTimeout(stageTimeout, "staging to "+h, func() error {
+			if err := s.Remote.ensureDirs(h, s.Data); err != nil {
+				return err
+			}
+			return s.Remote.Stage(h, files...)
+		})
+		if err != nil {
+			return err
+		}
+		if s.Staged != nil {
+			s.Staged[h] = true
+		}
+	}
+	return nil
 }
 
 // Stop stops the programs: the VPS first (no new requests), then the members together (each
