@@ -30,6 +30,7 @@ var (
 	Rebases    Counter // transitions rebuilt on a newer batch version (Phase 4 Step 4)
 	Expiries   Counter // expired locks with fewer than t shares released (Phase 4 Step 4)
 	StuckLocks Counter // expired locks that could not be released: t shares, never finalized
+	LockWaits  Counter // waits for an overlapping round's transition on the same batch to end
 	// Recoveries from a node that was briefly behind (plan §9.1, findings 33 and 36); nonzero
 	// counts mark the runs where it happened.
 	FinalizeRetries Counter // finalizations submitted again after a failure not due to the ledger's state
@@ -63,6 +64,7 @@ const (
 	OpRebase      = "rebase"
 	OpExpire      = "lock_expire"
 	OpStuckLock   = "lock_stuck"
+	OpLockWait    = "lock_wait"
 	OpFinRetry    = "finalize_retry"
 	OpCatchUp     = "catchup_retry"
 	OpTxResend    = "tx_resend"
@@ -101,7 +103,7 @@ func Take(served map[string]Traffic, ledger map[string]Chain) Snapshot {
 		OpSHA3: hash.Calls(), OpSign: sig.Signs(), OpVerify: sig.Verifies(),
 		OpMerkleNode: merkle.NodeHashes(), OpPQCHHash: h, OpPartAdapt: pa, OpVerifyShare: vs,
 		OpCombine: c, OpSpotCheck: SpotChecks.Load(), OpRebase: Rebases.Load(),
-		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(),
+		OpExpire: Expiries.Load(), OpStuckLock: StuckLocks.Load(), OpLockWait: LockWaits.Load(),
 		OpFinRetry: FinalizeRetries.Load(), OpCatchUp: CatchUpRetries.Load(), OpTxResend: TxResends.Load(),
 		OpUpdRetry: UpdateRetries.Load(), OpResubscribe: Resubscribes.Load(),
 		OpApplyRetry: ApplyRetries.Load(), OpSendReconn: SendReconnects.Load(),

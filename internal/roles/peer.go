@@ -17,6 +17,10 @@ type Peer interface {
 	// Contribute verifies the transition, computes the adaptation share and submits it to the
 	// ledger from the member's own account (Phase 4 Step 3).
 	Contribute(out wire.AuthOutput, t wire.Transition) error
+	// Claim marks requests covered by a BAC as in flight, so later rounds do not propose them.
+	Claim(rids []wire.Digest) error
+	// Release returns in-flight requests that their round did not finalize to the pending set.
+	Release(rids []wire.Digest) error
 	// Forget drops finalized requests and requests sent back for revalidation.
 	Forget(rids []wire.Digest) error
 	// Exclude drops a request for which valid evidence was seen.
@@ -42,6 +46,10 @@ func (p LocalPeer) Contribute(out wire.AuthOutput, t wire.Transition) error {
 	}
 	return p.M.L.SubmitShare(t.B, t.CT, sh) // a rejected share is kept on the ledger as evidence
 }
+
+func (p LocalPeer) Claim(rids []wire.Digest) error { p.M.Claim(rids); return nil }
+
+func (p LocalPeer) Release(rids []wire.Digest) error { p.M.Release(rids); return nil }
 
 func (p LocalPeer) Forget(rids []wire.Digest) error { p.M.Forget(rids); return nil }
 

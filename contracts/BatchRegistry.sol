@@ -49,6 +49,10 @@ contract BatchRegistry {
     mapping(uint64 => Batch) public batches;
     mapping(uint64 => Lock) public locks;
     mapping(bytes32 => mapping(uint32 => bool)) private shareFrom; // lock id => member k => submitted
+    // Locks taken on each batch so far. It enters the lock id, so a batch locked again for the
+    // same (v, C^T) after an expiry starts with no shares recorded (otherwise every member's
+    // share for the retry would be refused as a duplicate and the batch could never finalize).
+    mapping(uint64 => uint64) private lockSeq;
 
     // ---------------------------------------------------------------- events
 
@@ -161,12 +165,13 @@ contract BatchRegistry {
         if (bt.v != v) revert VersionMismatch();
         if (locks[b].active) revert LockActive();
         uint64 exp = uint64(block.timestamp) + lockTimeout;
+        lockSeq[b] += 1;
         locks[b] = Lock(v, ct, mrNew, msg.sender, exp, true);
         emit Locked(b, v, ct, mrNew, msg.sender, exp);
     }
 
     function lockId(uint64 b, Lock storage l) private view returns (bytes32) {
-        return keccak256(abi.encode(b, l.v, l.ct));
+        return keccak256(abi.encode(b, l.v, l.ct, lockSeq[b]));
     }
 
     /// One share per current member for the locked C^T. τ and the share are verified by the

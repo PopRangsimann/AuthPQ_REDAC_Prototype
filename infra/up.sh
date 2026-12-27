@@ -1,7 +1,7 @@
 #!/bin/sh
 # Create or update the EC2 cluster (infra/main.tf). Usage (repository root):
-#   sh infra/up.sh                 # create: region ap-southeast-1, one committee host
-#   MEMBER_HOSTS=2 sh infra/up.sh  # add committee host 2 (members 17-32, E2b only); 1 removes it
+#   sh infra/up.sh                 # create: region ap-southeast-1, two committee hosts (n up to 32)
+#   MEMBER_HOSTS=1 sh infra/up.sh  # one committee host (members 1-16): enough for every experiment but E2b at n = 32
 # The chosen region, zone and SSH source are kept in infra/cluster.auto.tfvars, so later
 # applies (and infra/down.sh) use the same ones. Then: sh infra/setup.sh
 . infra/common.sh
@@ -20,7 +20,7 @@ if [ ! -f "$VARS" ]; then
   printf 'region = "%s"\naz = "%s"\nadmin_cidr = "%s/32"\n' "$REGION" "$AZ" "$MYIP" > "$VARS"
 fi
 REGION=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
-N=${MEMBER_HOSTS:-1}
+N=${MEMBER_HOSTS:-2}
 NEED=$((8 + 4 * 4 + N * 16))
 for code in L-1216C47A L-34B43A08; do   # on-demand standard vCPUs; spot standard vCPUs
   LIMIT=$(aws service-quotas get-service-quota --region "$REGION" --service-code ec2 --quota-code $code \

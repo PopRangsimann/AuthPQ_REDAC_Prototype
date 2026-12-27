@@ -4,6 +4,6 @@
 . infra/common.sh
 rsync -az --delete -e "$ADMIN_SSH" \
   --exclude /results/ --exclude /papers/ --exclude /infra/.terraform/ --exclude '/infra/*.tfstate*' \
-  --exclude /infra/.ssh/ --exclude /deploy/besu/network/ --exclude .DS_Store \
+  --exclude /infra/.ssh/ --exclude /infra/cluster.auto.tfvars --exclude /deploy/besu/network/ --exclude /.venv/ --exclude .DS_Store \
   ./ "$(ip orchestrator):$REPO/"
 $ADMIN_SSH "$(ip orchestrator)" "mkdir -p $REPO/results/ec2"

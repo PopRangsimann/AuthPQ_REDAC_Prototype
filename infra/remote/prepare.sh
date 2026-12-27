@@ -8,7 +8,7 @@ sh deploy/besu/generate.sh
 i=1
 for v in $VALIDATORS; do
   $SSH "$v" 'rm -rf besu-network && mkdir -p besu-network' </dev/null
-  scp -q -i ~/.ssh/cluster -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+  scp -q -i ~/.ssh/cluster -o BatchMode=yes $HOSTKEYS \
     deploy/besu/network/genesis.json "deploy/besu/network/node$i/key" "ec2-user@$v:besu-network/"
   i=$((i + 1))
 done

@@ -1,6 +1,6 @@
 # AuthPQ-REDAC Prototype — Implementation Plan (v2)
 
-Status: **plan only, no code yet**
+Status: **implemented through M9; full EC2 sweep (M10) prepared, run with `sh infra/full.sh`**
 - v1: 2026-12-10
 - v2: 2026-12-11 — aligned with the latest paper (Phases 1–4 and Security Analysis as revised)
 - v2.1: 2026-12-11 — two run environments: local first, reported measurements on AWS EC2
@@ -384,9 +384,12 @@ All E1–E3 runs record `n`, `t`, `p`, `Δ_S`, the block period and all fixed va
 paper's Experimental Setup can be filled in (it currently contains `XXX` placeholders).
 
 **Paper figures: exactly three**, one per experiment, matching the paper's Figures 2–4. Each
-is one vector PDF of column width (`\columnwidth`) with two panels, (a) and (b), and keeps the
-file name the paper's LaTeX already includes. Ablation and `p` series appear as extra lines
-inside these figures; all other outputs are tables. Only EC2 results go into them; local
+is one vector PDF of column width (`\columnwidth`) with **one graph comparing AuthPQ-REDAC with
+B-Li, B-Liu and B-Xue** (user decision 2026-12-16: whole-system comparison, no sub-measurement
+lines): Fig. 2 p95 latency against completed throughput, Fig. 3 authorization per request
+against n, Fig. 4 PQCH adaptations per 1,000 redactions against s. The former two-panel
+versions with ablation and `p` series are kept as `plots/figures.py e*-detail` (written to
+`figures/detail/`); all other outputs are tables. Only EC2 results go into them; local
 pilot runs produce the same three files under `results/pilot/` for checking.
 
 ### E1 — End-to-end scalability
@@ -512,8 +515,8 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | ✅ Done 2026-12-13: ablations 2026-12-12; baselines B-Li, B-Liu, B-Xue built and tested on the approved models (Q3 approved 2026-12-13; implementation choices I1–I9 in `docs/baselines.md`) |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
-| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | In progress 2026-12-14: `infra/` (Terraform, setup, run, fetch, teardown), `config/topology/ec2.json`, remote start of nodes over SSH with CPU pinning (`internal/orchestrate/remote.go`), `chronyc tracking` recorded per host; not yet run on AWS |
-| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
+| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | ✅ Done 2026-12-14/15 (first sweep ran on it); 2026-12-27: one-command unattended session (`infra/full.sh`: gate with the §7 live tests on the EC2 chain, smoke gate, E1–E3, workers powered off, results copied and cluster destroyed by `infra/watch.sh`) |
+| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | First sweep done 2026-12-14/15 with sequential rounds (`results/ec2-run1/`, finding 47); full sweep with overlapping rounds prepared 2026-12-27 (`sh infra/full.sh`), not yet run |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
 
 ### 9.1 Progress log
@@ -1066,6 +1069,42 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     - Approved baseline choices that favour the baselines (I3 no freshness gate, I7 B-Xue
       without the request signature, unsigned approvals) and one that does not (I1 B-Li one
       block at a time) are unchanged.
+
+47. **First EC2 sweep and the fixes before the full run (2026-12-14 – 2026-12-27).** The first
+    sweep (ap-southeast-1, c7g, D3 (b), D8 (a); calibrate2 24/24, E1 72/72, E2a 36/36, E2b
+    30/30, E3 50/50 runs; ≈ $20) is archived in `results/ec2-run1/`. AuthPQ-REDAC levelled at
+    ≈ 34 req/s: at saturation a round took m = B_max = 256 and ≈ 7.8 s, of which authorization
+    ≈ 38 ms and Δ_S 0.25 s, the rest chain execution (lock 1.3 s, shares 3.5 s, finalize 3.3 s).
+    Members and sidecars used ≈ 0.2 of a core, so the limit was waiting for blocks, not CPU.
+    Fixed (user decision 2026-12-27, "fix everything"):
+    - **Overlapping rounds** (finding 46's first open point). A coordinator starts round r + 1
+      once round r has its BAC; requests under a BAC are claimed (in flight) at every member
+      and not proposed again until the round's execution finalizes, rejects or releases them.
+      A claim lapses after the lock timeout (an executor that stopped). An executor that finds
+      its batch locked by an earlier round waits for that transition and rebases onto it, up
+      to the lock timeout, then defers. Each member executes one round at a time, so at most
+      n rounds are in flight. Tests: `TestOverlappingRounds`, `TestAbandonedLockReleased`.
+    - **Contract lock id** now includes a per-batch lock counter: a batch locked again for the
+      same (v, C^T) after an expiry starts with no shares (before, every share of the retry was
+      refused as a duplicate). Test added to `TestRegistryRules`.
+    - **Nonce cache** expiry is a queue (amortized O(1) per request; it scanned every
+      remembered nonce per request). **Error codes** across RPC take the first sentinel in
+      the error tree (map order made them vary). The members' **reviewed-proposal map** is
+      pruned after W_R.
+    - **Per-round gas** (finding 46's E3 point): each round report carries its executor's lock,
+      finalize and expiry gas; Fig. 4 detail divides the rounds' gas (plus t shares per
+      adaptation) by their redactions, with no window-edge effect.
+    - **Plots:** hollow "members queue for a core" markers count pinned CPU sets on EC2;
+      `summarize.py` uses the harness's latency origin and figures.py's authorization time;
+      figures are written next to the raw data.
+    - **Configs:** E1 is a doubling ladder 8–512 req/s for every scheme (fixed in advance);
+      E2/E3 sources updated for overlapping rounds; `ec2_smoke.json` gates the session.
+    - **Session:** `infra/full.sh` runs everything unattended (two committee hosts from the
+      start, so E2b runs in the same session); `infra/watch.sh` follows the Mac's IP, replaces
+      reclaimed spot hosts and tears down at the end.
+    Not verified locally: the live-chain tests (Docker Desktop here has 3.8 GB and could not
+    keep a 4-validator chain producing blocks); they run first on EC2 and stop the session if
+    they fail.
 
 ---
 

@@ -261,7 +261,14 @@ type RoundReport struct {
 	Lock        time.Duration `json:"lock_ns"` // Phase 4 stages: the slowest batch for each
 	Shares      time.Duration `json:"shares_ns"`
 	Finalize    time.Duration `json:"finalize_ns"`
-	Err         string        `json:"error,omitempty"`
+	// Gas of the transactions this round's executor sent (lock, finalize, and expiry of an
+	// abandoned lock), from their receipts. Each member executes one round at a time and only
+	// executors send these methods, so the counters' change over Execute is this round's.
+	// Shares are sent by the members; their gas per round is t × the gas of one share.
+	LockGas     uint64 `json:"lock_gas"`
+	FinalizeGas uint64 `json:"finalize_gas"`
+	ExpireGas   uint64 `json:"expire_gas"`
+	Err         string `json:"error,omitempty"`
 }
 
 // KindRound marks a RoundReport line; baseline nodes write baseline.KindRequest lines.
@@ -380,6 +387,18 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		return err
 	}
 
+	advance := func(next uint64) {
+		x.advance(next)
+		var wg sync.WaitGroup
+		for _, p := range remotes {
+			wg.Go(func() {
+				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
+				defer cancel()
+				_ = p.C.Call(cctx, mAdvance, next, nil)
+			})
+		}
+		wg.Wait()
+	}
 	enc := json.NewEncoder(log)
 	for ctx.Err() == nil {
 		r := x.current()
@@ -393,28 +412,27 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			x.waitFor(ctx, untilOldestDue(m, e.Cfg))
 			continue
 		}
+		// Authorization of round r is over (BAC formed and its requests claimed, or failed and
+		// re-proposed by the next coordinator): round r + 1 may start while this member
+		// executes round r. Distinct batches execute in parallel, and transitions on one batch
+		// are ordered by its lock and version (Phase 4 Step 4). Each member executes one round
+		// at a time, so at most n rounds are in flight.
+		advance(r + 1)
+		before := l.Stats()
 		if err == nil {
 			err = co.Execute(&res)
 		}
+		after := l.Stats()
+		gas := func(method string) uint64 { return after[method].Gas - before[method].Gas }
 		rep := RoundReport{Kind: KindRound, Start: start.UTC(), End: time.Now().UTC(), Round: r, Coordinator: uint64(k), M: len(res.Out.Snapshot.Items), Executed: len(res.Executed),
 			Rejected: len(res.Rejected), Deferred: len(res.Deferred), Dropped: len(res.Dropped), Batches: res.Batches,
 			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
-			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize}
+			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize,
+			LockGas: gas("lock"), FinalizeGas: gas("finalize"), ExpireGas: gas("expire")}
 		if err != nil {
 			rep.Err = err.Error()
 		}
 		_ = enc.Encode(rep)
-		// The round is over (finalized, or failed and re-proposed by the next coordinator).
-		x.advance(r + 1)
-		var wg sync.WaitGroup
-		for _, p := range remotes {
-			wg.Go(func() {
-				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
-				defer cancel()
-				_ = p.C.Call(cctx, mAdvance, r+1, nil)
-			})
-		}
-		wg.Wait()
 	}
 	payMu.Lock()
 	defer payMu.Unlock()

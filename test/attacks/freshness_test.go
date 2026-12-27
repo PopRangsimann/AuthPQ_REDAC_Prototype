@@ -293,9 +293,10 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 }
 
 // TestAbandonedLockReleased: an executor locks a batch and fails before recording t shares.
-// Before the lock timeout the batch's requests are deferred; after it, the next round's
-// executor releases the lock (expire, Phase 4 Step 4) and finalizes the requests, and a round
-// in which one batch fails still reports the batches that were finalized.
+// Before the lock timeout the batch's requests stay claimed by its round (in flight) and are
+// not proposed again; after it, the claim lapses, the next round's executor releases the lock
+// (expire, Phase 4 Step 4) and finalizes the requests, and a round in which one batch fails
+// still reports the batches that were finalized.
 func TestAbandonedLockReleased(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 2, 8)
 	_, tr, x := lockedTransition(t, f, 0) // batch 0 locked; its executor then "fails"
@@ -304,8 +305,13 @@ func TestAbandonedLockReleased(t *testing.T) {
 	if err := f.c.Execute(&res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Deferred) != 1 || len(res.Executed) != 1 {
+	if len(res.Executed) != 1 || res.Executed[0] == x[0].VR.RID {
 		t.Fatalf("before the timeout: deferred %v executed %v", res.Deferred, res.Executed)
+	}
+	for _, it := range res.Out.Snapshot.Items {
+		if it.RID == x[0].VR.RID {
+			t.Fatal("a request claimed by a round still in flight was proposed again")
+		}
 	}
 	f.elapse(f.c.O.Cfg.LockTimeout.D())
 	res = f.authorize()

@@ -65,11 +65,19 @@ func VerifyRequestSig(l ledger.Ledger, sr wire.SignedRequest) error {
 }
 
 // NonceCache remembers request nonces for W_R + δ_clk, the longest time a request with that
-// nonce can still pass the timestamp window.
+// nonce can still pass the timestamp window. Entries expire in the order they were added
+// (a queue), so each Add costs amortized constant time however many nonces are remembered.
 type NonceCache struct {
-	mu   sync.Mutex
-	ttl  time.Duration
-	seen map[string]time.Time
+	mu    sync.Mutex
+	ttl   time.Duration
+	seen  map[string]time.Time
+	order []nonceEntry // seen's entries in the order they were added, from index head
+	head  int
+}
+
+type nonceEntry struct {
+	key string
+	at  time.Time
 }
 
 // NewNonceCache returns a cache keeping nonces for W_R + δ_clk.
@@ -81,17 +89,32 @@ func NewNonceCache(cfg config.Protocol) *NonceCache {
 func (c *NonceCache) Add(au string, nonce []byte, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for k, t := range c.seen {
-		if now.Sub(t) > c.ttl {
-			delete(c.seen, k)
+	for c.head < len(c.order) && now.Sub(c.order[c.head].at) > c.ttl {
+		e := c.order[c.head]
+		if t, ok := c.seen[e.key]; ok && t.Equal(e.at) {
+			delete(c.seen, e.key)
 		}
+		c.order[c.head] = nonceEntry{}
+		c.head++
+	}
+	if c.head > len(c.order)-c.head { // compact once the spent part outgrows the rest: amortized O(1)
+		c.order = append(c.order[:0:0], c.order[c.head:]...)
+		c.head = 0
 	}
 	k := au + "\x00" + string(nonce)
 	if _, ok := c.seen[k]; ok {
 		return false
 	}
 	c.seen[k] = now
+	c.order = append(c.order, nonceEntry{k, now})
 	return true
+}
+
+// Len is the number of nonces remembered.
+func (c *NonceCache) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.seen)
 }
 
 // Authenticate is the VPS acceptance test of Step 1: signature, epoch, timestamp window and

@@ -25,7 +25,7 @@ variable "region" {
 variable "member_hosts" {
   description = "committee hosts: 1 holds members 1-16 (every experiment but E2b at n = 32), 2 holds up to 32"
   type        = number
-  default     = 1
+  default     = 2 # the full sweep runs E2b (n = 32) in the same session as E1-E3
 }
 
 variable "spot" {
@@ -50,9 +50,15 @@ variable "public_key_path" {
 }
 
 variable "max_hours" {
-  description = "each instance shuts down (and so terminates) after this many hours"
+  description = "each validator and committee host shuts down (and so terminates) after this many hours; infra/remote/full.sh powers them off as soon as the sweep ends"
   type        = number
   default     = 24
+}
+
+variable "orchestrator_max_hours" {
+  description = "the orchestrator holds the results until infra/down.sh copies them: it shuts down (and terminates) later than the workers, so a sweep that ends while the operator is away keeps its results for a while"
+  type        = number
+  default     = 36
 }
 
 variable "orchestrator_type" {
@@ -184,7 +190,8 @@ resource "aws_instance" "host" {
     }
   }
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    role = each.value.role, max_minutes = var.max_hours * 60
+    role        = each.value.role,
+    max_minutes = (each.value.role == "orchestrator" ? var.orchestrator_max_hours : var.max_hours) * 60
   })
   root_block_device {
     volume_type = "gp3"

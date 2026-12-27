@@ -77,12 +77,30 @@ func RegisterErrors(errs ...error) {
 	}
 }
 
+// codeOf is the code of the first registered sentinel in err's tree, visited in the order
+// errors.Is visits it (err, then what it wraps, depth first). When err wraps several
+// sentinels the outermost one is chosen, the same one on every call.
 func codeOf(err error) string {
 	regMu.RLock()
 	defer regMu.RUnlock()
-	for code, e := range registry {
-		if errors.Is(err, e) {
-			return code
+	return firstCode(err)
+}
+
+func firstCode(err error) string {
+	if err == nil {
+		return ""
+	}
+	if e, ok := registry[err.Error()]; ok && e == err {
+		return err.Error()
+	}
+	switch u := err.(type) {
+	case interface{ Unwrap() error }:
+		return firstCode(u.Unwrap())
+	case interface{ Unwrap() []error }:
+		for _, w := range u.Unwrap() {
+			if c := firstCode(w); c != "" {
+				return c
+			}
 		}
 	}
 	return ""

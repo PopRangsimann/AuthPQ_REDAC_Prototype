@@ -232,7 +232,42 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	}
 	res.Out, err = phase3.Output(snap, bac, com)
 	res.T.BAC = time.Since(start)
-	return res, err
+	if err != nil {
+		return res, err
+	}
+	// The BAC covers these requests: every member holds them back from later proposals until
+	// this round's execution ends (Execute releases what it did not finalize).
+	co.each(func(_ int, p roles.Peer) { _ = p.Claim(snapRIDs(snap)) })
+	return res, nil
+}
+
+func snapRIDs(snap wire.Snapshot) []wire.Digest {
+	out := make([]wire.Digest, len(snap.Items))
+	for i, it := range snap.Items {
+		out[i] = it.RID
+	}
+	return out
+}
+
+// release returns the snapshot's requests that this round neither finalized nor sent back to
+// the pending set of every member, so a later round proposes them again.
+func (co *Coordinator) release(res *RoundResult) {
+	done := make(map[wire.Digest]bool, len(res.Executed)+len(res.Rejected))
+	for _, rid := range res.Executed {
+		done[rid] = true
+	}
+	for _, rj := range res.Rejected {
+		done[rj.RID] = true
+	}
+	var back []wire.Digest
+	for _, rid := range snapRIDs(res.Out.Snapshot) {
+		if !done[rid] {
+			back = append(back, rid)
+		}
+	}
+	if len(back) > 0 {
+		co.each(func(_ int, p roles.Peer) { _ = p.Release(back) })
+	}
 }
 
 // Execute runs Phase 4 for an authorization output, with this coordinator as executor.
@@ -241,6 +276,7 @@ func (co *Coordinator) Execute(res *RoundResult) error {
 	defer func() { res.T.Execute = time.Since(start) }()
 	l, exec := co.l(), co.Self
 	ep := l.Epoch()
+	defer co.release(res)
 	x, rej, err := phase4.Admit(l, ep, res.Out, exec.Held, exec.Store)
 	if err != nil {
 		return err
@@ -313,7 +349,12 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 	}
 	stage := time.Now()
 	_, err = phase4.Lock(l, t, holder)
-	if errors.Is(err, ledger.ErrLocked) {
+	// Rounds overlap, so the batch may be locked by the transition of an earlier round that is
+	// still collecting shares. The executor waits for that transition to end, then rebases
+	// onto the version it produced (the lock and version check of Phase 4 Step 4). It waits at
+	// most the lock timeout, the time the protocol allows one transition.
+	deadline := time.Now().Add(co.Cfg.LockTimeout.D())
+	for errors.Is(err, ledger.ErrLocked) {
 		// A lock left by an executor that failed before recording t shares is released after
 		// its timeout (Phase 4 Step 4), and the batch is locked again. Before the timeout, or
 		// with t shares recorded, the lock stands.
@@ -321,13 +362,24 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 		case xerr == nil:
 			metrics.Expiries.Add(1)
 			_, err = phase4.Lock(l, t, holder)
+			continue
 		case errors.Is(xerr, ledger.ErrQuorumShares):
 			metrics.StuckLocks.Add(1)
 		}
+		w, ok := l.(waiter)
+		if !ok || time.Now().After(deadline) {
+			break
+		}
+		metrics.LockWaits.Add(1)
+		_ = w.WaitFor(func() bool { _, locked := l.ActiveLock(b); return !locked })
+		if _, locked := l.ActiveLock(b); locked {
+			continue
+		}
+		err = ledger.ErrVersion // the other transition finalized or expired: rebase below
 	}
 	if err != nil {
 		if errors.Is(err, ledger.ErrLocked) {
-			for _, v := range items { // lock held by another transition: retry in a later round
+			for _, v := range items { // lock still held: retry in a later round
 				res.Deferred = append(res.Deferred, v.VR.RID)
 			}
 			return nil
@@ -351,6 +403,12 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 			return err
 		}
 		if _, err := phase4.Lock(l, t, holder); err != nil {
+			if errors.Is(err, ledger.ErrLocked) || errors.Is(err, ledger.ErrVersion) {
+				for _, v := range items { // another round took the batch first: a later round retries
+					res.Deferred = append(res.Deferred, v.VR.RID)
+				}
+				return nil
+			}
 			return fmt.Errorf("lock after rebase: %w", err)
 		}
 	}

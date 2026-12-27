@@ -48,6 +48,7 @@ type Member struct {
 
 	mu       sync.Mutex
 	held     map[wire.Digest]wire.Validated
+	inflight map[wire.Digest]time.Time // held requests under a BAC whose round is executing → claim time
 	excluded map[wire.Digest]bool
 	reviewed map[wire.Digest]time.Time // C_r^A → time the proposal was reviewed
 	arrivals []time.Time               // when requests were received (for λ̂ as coordinator)
@@ -56,6 +57,7 @@ type Member struct {
 func (m *Member) init() {
 	if m.held == nil {
 		m.held = map[wire.Digest]wire.Validated{}
+		m.inflight = map[wire.Digest]time.Time{}
 		m.excluded = map[wire.Digest]bool{}
 		m.reviewed = map[wire.Digest]time.Time{}
 	}
@@ -98,16 +100,55 @@ func (m *Member) Held(rid wire.Digest) (wire.Validated, bool) {
 	return v, ok
 }
 
-// Pending returns every held request.
+// Pending returns every held request that is not in flight: the requests a coordinator may
+// still propose. A claim lapses after the lock timeout: an executor that stopped before
+// executing (or before releasing) its round must not hold the requests back for good, and
+// after that time its lock, if it took one, may be expired by the next executor (Phase 4
+// Step 4). A request proposed again while its first execution is still running is refused
+// as stale by whichever execution comes second.
 func (m *Member) Pending() []wire.Validated {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	now := m.Clk.Now()
 	out := make([]wire.Validated, 0, len(m.held))
-	for _, v := range m.held {
+	for rid, v := range m.held {
+		if at, ok := m.inflight[rid]; ok {
+			if now.Sub(at) < m.Cfg.LockTimeout.D() {
+				continue
+			}
+			delete(m.inflight, rid)
+		}
 		out = append(out, v)
 	}
 	return out
+}
+
+// Claim marks requests as in flight: a BAC covers them and their round's execution has not
+// ended. Rounds overlap (a coordinator starts round r + 1 once round r has its BAC), so the
+// next coordinator must not propose them again. They stay held, for the share checks of
+// Phase 4 Step 3.
+func (m *Member) Claim(rids []wire.Digest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	now := m.Clk.Now()
+	for _, r := range rids {
+		if _, ok := m.held[r]; ok {
+			m.inflight[r] = now
+		}
+	}
+}
+
+// Release returns in-flight requests to the pending set: their round's execution ended
+// without finalizing them (batch deferred or failed), so a later round proposes them again.
+func (m *Member) Release(rids []wire.Digest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	for _, r := range rids {
+		delete(m.inflight, r)
+	}
 }
 
 // Forget drops requests that were finalized, or that must be revalidated.
@@ -117,6 +158,7 @@ func (m *Member) Forget(rids []wire.Digest) {
 	m.init()
 	for _, r := range rids {
 		delete(m.held, r)
+		delete(m.inflight, r)
 	}
 }
 
@@ -127,6 +169,7 @@ func (m *Member) Exclude(rid wire.Digest) {
 	m.init()
 	m.excluded[rid] = true
 	delete(m.held, rid)
+	delete(m.inflight, rid)
 }
 
 // Review is the member's check of a proposal (Phase 3 Step 2, plus the spot checks of Phase 2
@@ -163,7 +206,16 @@ func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.C
 	}
 	m.mu.Lock()
 	m.init()
-	m.reviewed[c.CA] = m.Clk.Now()
+	now := m.Clk.Now()
+	// A proposal is approved Δ_S after its review or never; entries older than the freshness
+	// window W_R can no longer be approved usefully, so they are dropped (the map would
+	// otherwise grow by one entry per round for the whole run).
+	for ca, at := range m.reviewed {
+		if now.Sub(at) > m.Cfg.WR.D() {
+			delete(m.reviewed, ca)
+		}
+	}
+	m.reviewed[c.CA] = now
 	m.mu.Unlock()
 	return c, nil, nil
 }

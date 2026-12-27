@@ -7,13 +7,14 @@ One graph per experiment, AuthPQ-REDAC against B-Li, B-Liu and B-Xue:
   python3 -I plots/figures.py e2 results/ec2/raw/E2b results/ec2/raw/E3
   python3 -I plots/figures.py e3 results/ec2/raw/E3
 The detailed two-panel figures (ablations, p sweep, references) are e1-detail <E1>,
-e2-detail <E2a> <E2b> and e3-detail <E3>; they write the same file names.
+e2-detail <E2a> <E2b> and e3-detail <E3>; they write the same file names under figures/detail/.
 
 Output goes to results/<env>/figures/ (env = pilot or ec2, from the experiment file), under the
 paper's figure numbers: Fig2 (E1), Fig3 (E2), Fig4 (E3), each as .pdf (for LaTeX), .png
 (preview) and .csv (the table behind it; Fig3a.csv and Fig3b.csv for E2's two panels).
 """
 
+import collections
 import csv
 import json
 import math
@@ -191,8 +192,16 @@ def save(fig, d: Path, name: str):
     print(f"wrote {d / name}.pdf (+ .png preview)")
 
 
+DETAIL = False  # set by main for the e*-detail commands: they write under figures/detail/
+
+
+OUT = None  # set by main: the figures folder next to the raw data given (results/<env>/figures)
+
+
 def out_dir(x):
-    d = Path("results") / x["env"] / "figures"
+    d = OUT if OUT is not None else Path("results") / x["env"] / "figures"
+    if DETAIL:
+        d = d / "detail"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -376,16 +385,42 @@ def e2_rows(runs):
     return rows, short
 
 
+def round_gas(run, rounds, c):
+    """Gas of the given rounds, by component, from the round reports (no window-edge effect):
+    the executor's lock, finalize and expiry gas as reported per round, plus t shares per
+    adaptation at the window's mean gas per share transaction. None for reports written before
+    rounds carried their gas (the caller then divides window counters by ended rounds)."""
+    if not rounds or "lock_gas" not in rounds[0]:
+        return None
+    share_txs = c["txs"].get("submitShare", 0)
+    per_share = c["gas"].get("submitShare", 0) / share_txs if share_txs else 0.0
+    t = run["cfg"]["t"]
+    return dict(lock=sum(q["lock_gas"] + q.get("expire_gas", 0) for q in rounds),
+                shares=sum(q["adaptations"] * t * per_share for q in rounds),
+                finalize=sum(q["finalize_gas"] for q in rounds))
+
+
 def busy_processes(run):
-    """Processes that compute at the same time in the review step: all n members verify the same
-    batch in parallel (the other processes are idle then). With more of them than CPU cores the
-    step measures queueing for a core rather than per-member cost."""
+    """Members that compute at the same time on one CPU set in the review step: all n members
+    verify the same batch in parallel (the other processes are idle then). When the topology
+    pins members to CPUs (EC2), this is the most members sharing one pinned set on one host;
+    otherwise it is every member, all on the runner's host."""
     t = json.loads((run["dir"] / "config" / "topology.json").read_text())
-    return len(t["members"])
+    ms = t["members"]
+    if ms and all(m.get("cpus") for m in ms):
+        sets = collections.Counter((m["listen"].rsplit(":", 1)[0], m["cpus"]) for m in ms)
+        return max(sets.values())
+    return len(ms)
 
 
 def host_cores(run):
-    """CPU cores of the host, from the environment record the runner wrote next to the runs."""
+    """CPU cores available to the processes counted by busy_processes: one pinned set (counted
+    as 1) when members are pinned, else the cores of the runner's host from its environment
+    record."""
+    t = json.loads((run["dir"] / "config" / "topology.json").read_text())
+    ms = t["members"]
+    if ms and all(m.get("cpus") for m in ms):
+        return 1
     envs = sorted(run["dir"].parents[2].glob("env-*.json"))
     return json.loads(envs[-1].read_text())["num_cpu"] if envs else float("nan")
 
@@ -463,7 +498,7 @@ def e2(exp_a: Path, exp_b: Path):
         b.legend(loc="upper left", fontsize=FONT_PT - 2)
     notes = []
     if any(r["procs"] > r["cores"] for r in rows_b):
-        notes.append("hollow: n > CPU cores of this host, so members queue for a core")
+        notes.append("hollow: more members than CPU cores (or pinned CPU sets), so members queue for a core")
     caveat(fig, xa, ra + rb, *notes)
     d = out_dir(xa)
     save(fig, d, fig_name("authorization"))
@@ -521,6 +556,7 @@ def e3(exp: Path):
             # end inside the window (gas is spent at execution, at the end of a round).
             ended = sum(q["executed"] for q in window_rounds(r, "end"))
             c = counters(r)
+            rg = round_gas(r, wr, c)
             nb, s = r["wl"]["n_batches"], r["wl"]["skew"]
             per.append(dict(
                 adapt_per_k=1000 * sum(q["adaptations"] for q in wr) / executed,
@@ -530,10 +566,12 @@ def e3(exp: Path):
                 omega_over_m=(statistics.fmean(q["adaptations"] / q["executed"] for q in wr)
                               if r["cfg"]["transitions"] == "per_batch" else float("nan")),
                 deferred=sum(q["deferred"] for q in wr),
-                gas_per=sum(c["gas"].values()) / ended if ended else float("nan"),
-                gas_lock=c["gas"].get("lock", 0) / ended if ended else float("nan"),
-                gas_shares=c["gas"].get("submitShare", 0) / ended if ended else float("nan"),
-                gas_finalize=c["gas"].get("finalize", 0) / ended if ended else float("nan"),
+                **(dict(gas_per=sum(rg.values()) / executed, gas_lock=rg["lock"] / executed,
+                        gas_shares=rg["shares"] / executed, gas_finalize=rg["finalize"] / executed) if rg else dict(
+                    gas_per=sum(c["gas"].values()) / ended if ended else float("nan"),
+                    gas_lock=c["gas"].get("lock", 0) / ended if ended else float("nan"),
+                    gas_shares=c["gas"].get("submitShare", 0) / ended if ended else float("nan"),
+                    gas_finalize=c["gas"].get("finalize", 0) / ended if ended else float("nan"))),
                 txs_per=sum(c["txs"].values()) / ended if ended else float("nan"),
                 calldata_per=sum(c["calldata"].values()) / ended if ended else float("nan"),
                 merkle_per=c["ops"]["merkle_node_hash"] / ended if ended else float("nan"),
@@ -742,6 +780,9 @@ def main(argv):
             "e1-detail": (e1, 1), "e2-detail": (e2, 2), "e3-detail": (e3, 1)}
     if len(argv) < 2 or argv[1] not in cmds or len(argv) - 2 != cmds[argv[1]][1]:
         raise SystemExit(__doc__)
+    global DETAIL, OUT
+    DETAIL = argv[1].endswith("-detail")
+    OUT = Path(argv[2]).resolve().parents[1] / "figures"  # results/<env>/raw/<experiment> → results/<env>/figures
     fn, _ = cmds[argv[1]]
     fn(*[Path(p) for p in argv[2:]])
 

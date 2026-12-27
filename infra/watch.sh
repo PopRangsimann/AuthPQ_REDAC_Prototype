@@ -1,0 +1,44 @@
+#!/bin/sh
+# Mac side of an unattended EC2 session (started by infra/full.sh). Every few minutes:
+#   - if this Mac's public IP changed, move the SSH rule to it (only the security group changes);
+#   - if a host is gone (a reclaimed spot instance) while the sweep runs, recreate it and set it
+#     up again (infra/up.sh + infra/setup.sh); the sweep waits for it (infra/remote/sweep.sh);
+#   - once the orchestrator's sweep log ends with a "FULL ..." line (infra/remote/full.sh),
+#     copy the results back and destroy every AWS resource (infra/down.sh), then exit.
+# Usage (repository root): sh infra/watch.sh
+. infra/common.sh
+set +e
+VARS=infra/cluster.auto.tfvars
+PERIOD=${PERIOD:-300} # s between checks; Source: a run lasts ≈ 3 min, so a lost host is noticed within about two runs
+log() { echo "$(date -u +%FT%TZ) $*"; }
+expected=$(terraform -chdir=infra output -json public_ips | python3 -I -c 'import json,sys; print(len(json.load(sys.stdin)))')
+while :; do
+  myip=$(curl -fsS -m 10 https://checkip.amazonaws.com 2>/dev/null)
+  if [ -n "$myip" ] && ! grep -q "\"$myip/32\"" "$VARS"; then
+    log "this Mac's address changed to $myip: moving the SSH rule"
+    sed -i '' "s#^admin_cidr = .*#admin_cidr = \"$myip/32\"#" "$VARS"
+    terraform -chdir=infra apply -input=false -auto-approve -target=aws_security_group.main >/dev/null && log "SSH rule moved"
+  fi
+  O=$(ip orchestrator)
+  last=$($ADMIN_SSH "$O" "grep '^=== .* FULL ' $REPO/results/ec2/sweep.log | tail -n 1" 2>/dev/null)
+  if [ -n "$last" ]; then
+    log "sweep ended: $last"
+    if sh infra/down.sh; then
+      log "results copied to results/ec2/ and the cluster destroyed"
+      exit 0
+    fi
+    log "down failed; retrying at the next check"
+  else
+    region=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
+    running=$(aws ec2 describe-instances --region "$region" \
+      --filters Name=tag:Project,Values=authpq-redac Name=instance-state-name,Values=pending,running \
+      --query 'length(Reservations[].Instances[])' --output text 2>/dev/null)
+    if [ -n "$running" ] && [ "$running" -lt "$expected" ]; then
+      log "$running of $expected hosts running: recreating the missing ones"
+      sh infra/up.sh >/dev/null && sh infra/setup.sh >/dev/null && log "hosts recreated and set up" || log "recreation failed; retrying at the next check"
+    else
+      log "running ($running hosts): $($ADMIN_SSH "$O" "tail -n 1 $REPO/results/ec2/sweep.log" 2>/dev/null)"
+    fi
+  fi
+  sleep "$PERIOD"
+done
