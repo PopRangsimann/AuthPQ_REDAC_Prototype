@@ -19,6 +19,19 @@ while :; do
     sed -i '' "s#^admin_cidr = .*#admin_cidr = \"$myip/32\"#" "$VARS"
     terraform -chdir=infra apply -input=false -auto-approve -target=aws_security_group.main >/dev/null && log "SSH rule moved"
   fi
+  # The orchestrator stops itself when the sweep ends (shutdown behaviour "stop", so its disk
+  # keeps the results while this Mac is asleep or closed): start it again to copy them. Its
+  # public address changes on start, so the Terraform outputs are refreshed.
+  region=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
+  oid=$(aws ec2 describe-instances --region "$region" --filters Name=tag:Name,Values=authpq-orchestrator \
+    Name=instance-state-name,Values=stopped,stopping --query 'Reservations[0].Instances[0].InstanceId' --output text 2>/dev/null)
+  if [ -n "$oid" ] && [ "$oid" != None ]; then
+    log "orchestrator $oid is stopped (sweep ended): starting it to copy the results"
+    aws ec2 wait instance-stopped --region "$region" --instance-ids "$oid"
+    aws ec2 start-instances --region "$region" --instance-ids "$oid" >/dev/null &&
+      aws ec2 wait instance-status-ok --region "$region" --instance-ids "$oid" &&
+      terraform -chdir=infra apply -refresh-only -input=false -auto-approve >/dev/null && log "orchestrator running again"
+  fi
   O=$(ip orchestrator)
   last=$($ADMIN_SSH "$O" "grep '^=== .* FULL ' $REPO/results/ec2/sweep.log | tail -n 1" 2>/dev/null)
   if [ -n "$last" ]; then
@@ -29,11 +42,12 @@ while :; do
     fi
     log "down failed; retrying at the next check"
   else
-    region=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
     running=$(aws ec2 describe-instances --region "$region" \
       --filters Name=tag:Project,Values=authpq-redac Name=instance-state-name,Values=pending,running \
       --query 'length(Reservations[].Instances[])' --output text 2>/dev/null)
-    if [ -n "$running" ] && [ "$running" -lt "$expected" ]; then
+    # Only while the sweep is still running on a reachable orchestrator: after the sweep the
+    # workers are gone on purpose, and an unreachable orchestrator says nothing about them.
+    if [ -n "$running" ] && [ "$running" -lt "$expected" ] && $ADMIN_SSH "$O" "tmux has-session -t sweep" 2>/dev/null; then
       log "$running of $expected hosts running: recreating the missing ones"
       sh infra/up.sh >/dev/null && sh infra/setup.sh >/dev/null && log "hosts recreated and set up" || log "recreation failed; retrying at the next check"
     else
