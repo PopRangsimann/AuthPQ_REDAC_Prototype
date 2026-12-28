@@ -56,7 +56,7 @@ variable "max_hours" {
 }
 
 variable "orchestrator_max_hours" {
-  description = "the orchestrator holds the results until infra/down.sh copies them: it shuts down (and terminates) later than the workers, so a sweep that ends while the operator is away keeps its results for a while"
+  description = "the orchestrator holds the results until infra/down.sh copies them: it shuts down (and stops, keeping its disk) later than the workers"
   type        = number
   default     = 36
 }
@@ -176,7 +176,9 @@ resource "aws_instance" "host" {
   key_name               = aws_key_pair.main.key_name
   placement_group        = aws_placement_group.main.id
   # A one-time spot instance always terminates on shutdown, and AWS refuses the attribute.
-  instance_initiated_shutdown_behavior = var.spot && each.value.role != "orchestrator" ? null : "terminate"
+  # The orchestrator stops instead: its disk keeps the results until infra/watch.sh (or
+  # infra/down.sh) copies them, even if the session ends while the operator's Mac is closed.
+  instance_initiated_shutdown_behavior = each.value.role == "orchestrator" ? "stop" : (var.spot ? null : "terminate")
   # A spot host that AWS reclaims is terminated; the run it was in fails and is repeated
   # (infra/remote/sweep.sh), and infra/up.sh + infra/setup.sh bring the host back.
   dynamic "instance_market_options" {

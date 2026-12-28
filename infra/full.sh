@@ -11,7 +11,8 @@ sh infra/up.sh
 sh infra/setup.sh
 O=$(ip orchestrator)
 $ADMIN_SSH "$O" "cd $REPO && tmux has-session -t sweep 2>/dev/null && { echo 'a sweep is already running (infra/status.sh)'; exit 1; };
-  tmux new-session -d -s sweep 'sh infra/remote/full.sh 2>&1 | tee -a results/ec2/sweep.log'"
+  tmux new-session -d -s sweep 'sh infra/remote/full.sh 2>&1 | tee -a results/ec2/sweep.log' &&
+  (nohup setsid sh infra/remote/stop-when-done.sh >/dev/null 2>&1 </dev/null &)"
 # caffeinate keeps this Mac awake while the watcher runs (a sleeping Mac stops following its
 # address and cannot copy the results back).
 nohup caffeinate -i sh infra/watch.sh >> results/ec2/watch.log 2>&1 &
