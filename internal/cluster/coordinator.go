@@ -348,68 +348,70 @@ func (co *Coordinator) executeBatch(res *RoundResult, ep ledger.Epoch, b uint64,
 		return fmt.Errorf("build transition: %w", err)
 	}
 	stage := time.Now()
-	_, err = phase4.Lock(l, t, holder)
 	// Rounds overlap, so the batch may be locked by the transition of an earlier round that is
-	// still collecting shares. The executor waits for that transition to end, then rebases
-	// onto the version it produced (the lock and version check of Phase 4 Step 4). It waits at
-	// most the lock timeout, the time the protocol allows one transition.
+	// still collecting shares, or its version may have moved on. The executor waits for the
+	// other transition to end and rebases onto the version it produced (the lock and version
+	// check of Phase 4 Step 4), as often as needed within the lock timeout, the time the
+	// protocol allows one transition; past it, the requests are deferred to a later round.
 	deadline := time.Now().Add(co.Cfg.LockTimeout.D())
-	for errors.Is(err, ledger.ErrLocked) {
-		// A lock left by an executor that failed before recording t shares is released after
-		// its timeout (Phase 4 Step 4), and the batch is locked again. Before the timeout, or
-		// with t shares recorded, the lock stands.
-		switch xerr := phase4.Expire(l, b); {
-		case xerr == nil:
-			metrics.Expiries.Add(1)
-			_, err = phase4.Lock(l, t, holder)
-			continue
-		case errors.Is(xerr, ledger.ErrQuorumShares):
-			metrics.StuckLocks.Add(1)
-		}
-		w, ok := l.(waiter)
-		if !ok || time.Now().After(deadline) {
+	w, canWait := l.(waiter)
+	for {
+		_, err = phase4.Lock(l, t, holder)
+		if err == nil {
 			break
 		}
-		metrics.LockWaits.Add(1)
-		_ = w.WaitFor(func() bool { _, locked := l.ActiveLock(b); return !locked })
-		if _, locked := l.ActiveLock(b); locked {
-			continue
-		}
-		err = ledger.ErrVersion // the other transition finalized or expired: rebase below
-	}
-	if err != nil {
-		if errors.Is(err, ledger.ErrLocked) {
-			for _, v := range items { // lock still held: retry in a later round
-				res.Deferred = append(res.Deferred, v.VR.RID)
+		switch {
+		case errors.Is(err, ledger.ErrVersion):
+		case errors.Is(err, ledger.ErrLocked):
+			// A lock left by an executor that failed before recording t shares is released after
+			// its timeout (Phase 4 Step 4), and the batch is locked again. Before the timeout, or
+			// with t shares recorded, the lock stands.
+			xerr := phase4.Expire(l, b)
+			if xerr == nil {
+				metrics.Expiries.Add(1)
+				continue
 			}
-			return nil
-		}
-		if !errors.Is(err, ledger.ErrVersion) {
-			return fmt.Errorf("lock: %w", err)
-		}
-		var rej []phase4.Rejection
-		metrics.Rebases.Add(1)
-		// The chain holds a newer version than this replica built on: wait until the replica
-		// has applied it, or the rebase repeats the stale state (plan §9.1 M8, finding 31).
-		if w, ok := l.(waiter); ok {
-			_ = w.WaitFor(func() bool {
-				st, _, err := l.Batch(b)
-				return err == nil && st.V != t.V
-			})
-		}
-		t, items, rej, err = phase4.Rebase(l, res.Out.BAC, b, items, exec.Store)
-		res.Rejected = append(res.Rejected, rej...)
-		if err != nil || len(items) == 0 {
-			return err
-		}
-		if _, err := phase4.Lock(l, t, holder); err != nil {
-			if errors.Is(err, ledger.ErrLocked) || errors.Is(err, ledger.ErrVersion) {
-				for _, v := range items { // another round took the batch first: a later round retries
+			if errors.Is(xerr, ledger.ErrQuorumShares) {
+				metrics.StuckLocks.Add(1)
+			}
+			if !canWait || time.Now().After(deadline) {
+				for _, v := range items { // lock still held: retry in a later round
 					res.Deferred = append(res.Deferred, v.VR.RID)
 				}
 				return nil
 			}
-			return fmt.Errorf("lock after rebase: %w", err)
+			metrics.LockWaits.Add(1)
+			_ = w.WaitFor(func() bool { _, locked := l.ActiveLock(b); return !locked })
+			if _, locked := l.ActiveLock(b); locked {
+				continue // still held (the wait timed out): try to expire it, or wait again
+			}
+			// The other transition finalized (new version) or was expired (same version): rebase.
+		default:
+			return fmt.Errorf("lock: %w", err)
+		}
+		if errors.Is(err, ledger.ErrVersion) {
+			// The chain holds a newer version than this replica built on: wait until the
+			// replica has applied it, or the rebase repeats the stale state (plan §9.1 M8,
+			// finding 31).
+			if canWait {
+				_ = w.WaitFor(func() bool {
+					st, _, err := l.Batch(b)
+					return err == nil && st.V != t.V
+				})
+			}
+		}
+		if time.Now().After(deadline) {
+			for _, v := range items { // other rounds kept taking the batch first: a later round retries
+				res.Deferred = append(res.Deferred, v.VR.RID)
+			}
+			return nil
+		}
+		metrics.Rebases.Add(1)
+		var rej []phase4.Rejection
+		t, items, rej, err = phase4.Rebase(l, res.Out.BAC, b, items, exec.Store)
+		res.Rejected = append(res.Rejected, rej...)
+		if err != nil || len(items) == 0 {
+			return err
 		}
 	}
 	res.T.Lock = time.Since(stage)

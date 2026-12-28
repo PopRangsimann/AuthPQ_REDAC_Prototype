@@ -186,7 +186,10 @@ func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	if _, err := f.c.Members[0].L.Lock(tr.B, tr.V, tr.CT, tr.MRNew, "second executor"); !errors.Is(err, ledger.ErrLocked) {
 		t.Fatalf("second lock on a locked batch: %v", err)
 	}
-	// A round whose batch is locked by someone else defers its requests.
+	// A round whose batch is locked by someone else does not execute on top of that lock. On a
+	// ledger it cannot wait on (in memory) it defers its requests at once; on a chain it waits
+	// up to the lock timeout, and since this lock is abandoned (fewer than t shares) it
+	// expires it and executes, as Phase 4 Step 4 allows after the timeout.
 	for _, m := range f.c.Members {
 		m.Forget([]wire.Digest{tr.Tuples[0].RID})
 	}
@@ -195,7 +198,13 @@ func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	if err := f.c.Execute(&res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Deferred) != 1 || len(res.Executed) != 0 {
+	switch {
+	case len(res.Deferred) == 1 && len(res.Executed) == 0:
+	case len(res.Executed) == 1 && len(res.Deferred) == 0:
+		if st, _, _ := f.c.L.Batch(tr.B); st.V != tr.V+1 {
+			t.Fatalf("executed after the abandoned lock, but batch version %d, want %d", st.V, tr.V+1)
+		}
+	default:
 		t.Fatalf("locked batch: deferred %v executed %v", res.Deferred, res.Executed)
 	}
 

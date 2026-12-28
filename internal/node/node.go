@@ -372,6 +372,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		Cfg: e.Cfg, Wait: time.Sleep}
 
 	x := &rounds{wake: make(chan struct{}, 1)}
+	m.OnRelease = x.poke // released requests (deferred by an overlapping round) are proposed again
 	_, err = e.listen(ctx, me.Listen, func(s *transport.Server) {
 		rpc.ServeMember(s, m)
 		rpc.ServeStore(s, store)
@@ -409,7 +410,11 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		start := time.Now()
 		res, err := co.Authorize(r)
 		if errors.Is(err, cluster.ErrNotReady) {
-			x.waitFor(ctx, untilOldestDue(m, e.Cfg))
+			d := untilOldestDue(m, e.Cfg)
+			if c := m.UntilClaimLapse(); c > 0 && (d == 0 || c < d) {
+				d = c // a lapsing claim makes its requests pending again
+			}
+			x.waitFor(ctx, d)
 			continue
 		}
 		// Authorization of round r is over (BAC formed and its requests claimed, or failed and

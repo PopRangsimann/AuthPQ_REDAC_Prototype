@@ -45,7 +45,7 @@ func TestSweep(t *testing.T) {
 	}
 	var log bytes.Buffer
 	s := orchestrate.Sweep{Root: root, Experiment: xf, Params: paramsFile, Topology: topoFile,
-		Network: root + "/deploy/besu/qbft-config.json", Results: filepath.Join(dir, "results"), Reset: []string{"sh", "deploy/besu/up.sh"}, Log: &log}
+		Network: root + "/deploy/besu/qbft-config.json", Results: filepath.Join(dir, "results"), Reset: resetCmd(), Log: &log}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	err = s.Run(ctx)
@@ -129,7 +129,7 @@ func TestSweepBaselines(t *testing.T) {
 	}
 	var log bytes.Buffer
 	s := orchestrate.Sweep{Root: root, Experiment: xf, Params: paramsFile, Topology: topoFile,
-		Network: root + "/deploy/besu/qbft-config.json", Results: filepath.Join(dir, "results"), Reset: []string{"sh", "deploy/besu/up.sh"}, Log: &log}
+		Network: root + "/deploy/besu/qbft-config.json", Results: filepath.Join(dir, "results"), Reset: resetCmd(), Log: &log}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	err = s.Run(ctx)
@@ -176,4 +176,13 @@ func TestSweepBaselines(t *testing.T) {
 		}
 		t.Logf("%s: %d of %d finalized, %d reports", task.Dir(), rec.Summary.Finalized, rec.Summary.Scheduled, n)
 	}
+}
+
+// resetCmd starts a fresh chain: deploy/besu/up.sh locally, or the shell command in
+// AUTHPQ_RESET (infra/remote/gate.sh sets the EC2 chain's reset script).
+func resetCmd() []string {
+	if c := os.Getenv("AUTHPQ_RESET"); c != "" {
+		return []string{"sh", "-c", c}
+	}
+	return []string{"sh", "deploy/besu/up.sh"}
 }

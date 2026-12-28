@@ -41,6 +41,11 @@ while :; do
       exit 0
     fi
     log "down failed; retrying at the next check"
+  elif [ -z "$O" ] || ! terraform -chdir=infra output -json public_ips >/dev/null 2>&1; then
+    # A teardown that copied the results but stopped part-way (e.g. one failed API call)
+    # leaves resources with no hosts: finish it.
+    log "no hosts left in the state: finishing the teardown"
+    terraform -chdir=infra destroy -input=false -auto-approve >/dev/null && rm -f "$VARS" && { log "teardown finished"; exit 0; }
   else
     running=$(aws ec2 describe-instances --region "$region" \
       --filters Name=tag:Project,Values=authpq-redac Name=instance-state-name,Values=pending,running \

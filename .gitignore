@@ -35,3 +35,6 @@ __pycache__/
 
 # Region, zone and SSH source of the current cluster (infra/up.sh)
 /infra/cluster.auto.tfvars
+
+# Mac-side watcher log: holds the operator's public IP address
+/results/**/watch.log

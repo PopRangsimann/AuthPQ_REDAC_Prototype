@@ -31,7 +31,7 @@ V1=$1 V2=$2 V3=$3 V4=$4
     config/topology/local.json > "$TOPO"
   go vet ./... || exit 1
   go test -count=1 ./... || exit 1
-  AUTHPQ_BESU_RPC="ws://$V1:8546" AUTHPQ_TOPOLOGY="$TOPO" \
+  AUTHPQ_BESU_RPC="ws://$V1:8546" AUTHPQ_TOPOLOGY="$TOPO" AUTHPQ_RESET="sh infra/remote/reset-chain.sh" \
     go test -count=1 -timeout 90m -v ./internal/ledger/besu ./test/attacks ./test/process || exit 1
   echo "=== gate passed $(date -u +%FT%TZ)"
 } > "$LOG" 2>&1

@@ -45,6 +45,9 @@ type Member struct {
 	Rnd    io.Reader // private randomness for spot-check sampling
 	Clk    clock.Clock
 	Honest func(op string) bool // nil = honest; tests make a member skip steps
+	// OnRelease, if set, runs after Release returned requests to the pending set: a coordinator
+	// waiting for requests (internal/node) checks again instead of sleeping until a timeout.
+	OnRelease func()
 
 	mu       sync.Mutex
 	held     map[wire.Digest]wire.Validated
@@ -144,11 +147,34 @@ func (m *Member) Claim(rids []wire.Digest) {
 // without finalizing them (batch deferred or failed), so a later round proposes them again.
 func (m *Member) Release(rids []wire.Digest) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.init()
 	for _, r := range rids {
 		delete(m.inflight, r)
 	}
+	m.mu.Unlock()
+	if m.OnRelease != nil {
+		m.OnRelease()
+	}
+}
+
+// UntilClaimLapse is the time until the earliest in-flight claim lapses (see Pending), or 0 if
+// no request is in flight: a coordinator with nothing pending checks again by then.
+func (m *Member) UntilClaimLapse() time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	now := m.Clk.Now()
+	var next time.Duration
+	for _, at := range m.inflight {
+		d := at.Add(m.Cfg.LockTimeout.D()).Sub(now)
+		if d <= 0 {
+			return time.Millisecond
+		}
+		if next == 0 || d < next {
+			next = d
+		}
+	}
+	return next
 }
 
 // Forget drops requests that were finalized, or that must be revalidated.
