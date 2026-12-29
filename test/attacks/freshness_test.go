@@ -78,6 +78,33 @@ func TestConflictingRequestsAndStaleAtPhase3(t *testing.T) {
 	}
 }
 
+// TestRequestAheadOfReplicaStaysQueued: a member whose replica is behind the VPS's sees a
+// request validated after a finalization it has not seen yet. The request is not stale: it
+// is neither proposed nor sent back, and it is proposed once the replica has caught up
+// (finding 49: dropping it lost the request, since no later finalization made the requester
+// resubmit it).
+func TestRequestAheadOfReplicaStaysQueued(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	f.submit(0, f.tids[0][0], "first")
+	before := f.c.L.Height()
+	if res, err := f.c.Round(); err != nil || len(res.Executed) != 1 {
+		t.Fatalf("round 1: %v %v", err, res.Executed)
+	}
+	f.clk.Advance(time.Millisecond)
+	next, _ := f.submit(1, f.tids[0][0], "second, validated after the first was finalized")
+	pending := []wire.Validated{next}
+	_, ok, bad := phase3.ProposeSnapshot(f.c.L, f.c.VPS.PK, next.VR.E, 2, before, pending, 1)
+	if len(ok) != 0 || len(bad) != 0 {
+		t.Fatalf("request ahead of the view at height %d: eligible %d, sent back %d; want neither", before, len(ok), len(bad))
+	}
+	if err := phase3.CheckCandidate(f.c.L, f.c.VPS.PK, next, before); !errors.Is(err, phase3.ErrAhead) {
+		t.Fatalf("CheckCandidate at the old height: %v, want ErrAhead", err)
+	}
+	if _, ok, bad := phase3.ProposeSnapshot(f.c.L, f.c.VPS.PK, next.VR.E, 2, f.c.L.Height(), pending, 1); len(ok) != 1 || len(bad) != 0 {
+		t.Fatalf("at the current height: eligible %d, sent back %d; want 1, 0", len(ok), len(bad))
+	}
+}
+
 func TestStaleAtPhase4OtherLeavesStillExecute(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
 	a, _ := f.submit(0, f.tids[0][0], "A on X")

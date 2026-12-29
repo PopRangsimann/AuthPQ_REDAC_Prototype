@@ -22,6 +22,7 @@ wait_hosts() {
     done
   done
 }
+failed=0
 for x in "$@"; do
   a=1
   while :; do
@@ -31,8 +32,11 @@ for x in "$@"; do
       -reset "sh infra/remote/reset-chain.sh" -chain-logs "sh infra/remote/chain-logs.sh" -ssh "$SSH"
     st=$?
     echo "=== $(date -u +%FT%TZ) $x exit $st"
-    [ $st -eq 0 ] || [ $a -ge "$ATTEMPTS" ] && break
+    [ $st -eq 0 ] && break
+    [ $a -ge "$ATTEMPTS" ] && { failed=$((failed + 1)); break; }
     a=$((a + 1))
   done
 done
-echo "=== $(date -u +%FT%TZ) ALL DONE"
+echo "=== $(date -u +%FT%TZ) ALL DONE ($failed experiments failed)"
+# Exit status: the number of experiments whose last attempt failed (0: all passed).
+exit $failed

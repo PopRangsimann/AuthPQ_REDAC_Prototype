@@ -239,28 +239,29 @@ func RunVPS(ctx context.Context, e Env, key deploy.Key) error {
 
 // RoundReport is one line of a member's round log (JSON), written when it coordinated a round.
 type RoundReport struct {
-	Kind        string        `json:"kind"`  // KindRound
-	Start       time.Time     `json:"start"` // wall clock: the coordinator proposed (Authorize began)
-	End         time.Time     `json:"end"`   // wall clock: the round was finalized or failed
-	Round       uint64        `json:"round"`
-	Coordinator uint64        `json:"coordinator"`
-	M           int           `json:"m"`
-	Executed    int           `json:"executed"`
-	Rejected    int           `json:"rejected"`
-	Deferred    int           `json:"deferred"`
-	Dropped     int           `json:"dropped"`
-	Batches     int           `json:"batches"`
-	Adaptations int           `json:"adaptations"`
-	Eligibility time.Duration `json:"eligibility_ns"` // scan of the held queue, before the snapshot
-	Queued      int           `json:"queued"`         // requests held when the round started
-	Propose     time.Duration `json:"propose_ns"`
-	Review      time.Duration `json:"review_ns"`
-	BAC         time.Duration `json:"bac_ns"`
-	SpotWait    time.Duration `json:"spot_wait_ns"` // the Δ_S window waited before approvals
-	Execute     time.Duration `json:"execute_ns"`
-	Lock        time.Duration `json:"lock_ns"` // Phase 4 stages: the slowest batch for each
-	Shares      time.Duration `json:"shares_ns"`
-	Finalize    time.Duration `json:"finalize_ns"`
+	Kind        string         `json:"kind"`  // KindRound
+	Start       time.Time      `json:"start"` // wall clock: the coordinator proposed (Authorize began)
+	End         time.Time      `json:"end"`   // wall clock: the round was finalized or failed
+	Round       uint64         `json:"round"`
+	Coordinator uint64         `json:"coordinator"`
+	M           int            `json:"m"`
+	Executed    int            `json:"executed"`
+	Rejected    int            `json:"rejected"`
+	RejectedBy  map[string]int `json:"rejected_by,omitempty"` // rejections by reason (Phase 4 admission or rebase)
+	Deferred    int            `json:"deferred"`
+	Dropped     int            `json:"dropped"`
+	Batches     int            `json:"batches"`
+	Adaptations int            `json:"adaptations"`
+	Eligibility time.Duration  `json:"eligibility_ns"` // scan of the held queue, before the snapshot
+	Queued      int            `json:"queued"`         // requests held when the round started
+	Propose     time.Duration  `json:"propose_ns"`
+	Review      time.Duration  `json:"review_ns"`
+	BAC         time.Duration  `json:"bac_ns"`
+	SpotWait    time.Duration  `json:"spot_wait_ns"` // the Δ_S window waited before approvals
+	Execute     time.Duration  `json:"execute_ns"`
+	Lock        time.Duration  `json:"lock_ns"` // Phase 4 stages: the slowest batch for each
+	Shares      time.Duration  `json:"shares_ns"`
+	Finalize    time.Duration  `json:"finalize_ns"`
 	// Gas of the transactions this round's executor sent (lock, finalize, and expiry of an
 	// abandoned lock), from their receipts. Each member executes one round at a time and only
 	// executors send these methods, so the counters' change over Execute is this round's.
@@ -274,15 +275,72 @@ type RoundReport struct {
 // KindRound marks a RoundReport line; baseline nodes write baseline.KindRequest lines.
 const KindRound = "round"
 
-const mAdvance = "member.advance"
+const (
+	mAdvance = "member.advance"
+	mDone    = "member.done" // round r finished executing (or failed): it no longer counts as executing
+)
 
 // rounds is a member's view of the current round. Rounds advance when their coordinator
 // announces the next one (prototype rule, plan §9.1 M5: the paper fixes who coordinates round
 // r but not how members agree that it ended; coordinator failure is not handled).
 type rounds struct {
-	mu   sync.Mutex
-	r    uint64
-	wake chan struct{}
+	mu        sync.Mutex
+	r         uint64
+	wake      chan struct{}
+	executing map[uint64]time.Time // rounds authorized and not yet reported done, by start
+}
+
+// maxExecuting bounds the rounds executing at once: the next round may be authorized while
+// this many execute, and executes alongside them. Without a bound, an overloaded committee
+// ran n rounds of B_max requests at once, and their lock, share and finalize transactions
+// (≈ 7 per touched batch) outran the chain until every write timed out and nothing was
+// finalized (finding 50, local smoke run of 2026-12-29). Two keeps the overlap that matters,
+// Phase 3 of round r + 1 during Phase 4 of round r (finding 47).
+// Source: finding 50 (local smoke run of 2026-12-29).
+const maxExecuting = 2
+
+// execWrites is the number of chain writes after the lock that a round's execution waits for
+// on one batch: its shares, then the finalize.
+// Source: Phase 4 Steps 3 and 4 (paper Section IV-D).
+const execWrites = 2
+
+func (x *rounds) started(r uint64) {
+	x.mu.Lock()
+	if x.executing == nil {
+		x.executing = map[uint64]time.Time{}
+	}
+	x.executing[r] = time.Now()
+	x.mu.Unlock()
+}
+
+func (x *rounds) done(r uint64) {
+	x.mu.Lock()
+	delete(x.executing, r)
+	x.mu.Unlock()
+	x.poke()
+}
+
+// busy reports how long to wait before authorizing another round: 0 when fewer than
+// maxExecuting rounds execute. A round whose done announcement never came (its coordinator
+// failed) stops counting after bound.
+func (x *rounds) busy(bound time.Duration) time.Duration {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	now := time.Now()
+	var first time.Time
+	for r, at := range x.executing {
+		if now.Sub(at) >= bound {
+			delete(x.executing, r)
+			continue
+		}
+		if first.IsZero() || at.Before(first) {
+			first = at
+		}
+	}
+	if len(x.executing) < maxExecuting {
+		return 0
+	}
+	return first.Add(bound).Sub(now)
 }
 
 func (x *rounds) current() uint64 { x.mu.Lock(); defer x.mu.Unlock(); return x.r }
@@ -382,29 +440,49 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			x.poke() // a coordinator waiting for a full batch re-checks
 			return struct{}{}, nil
 		})
-		transport.Handle(s, mAdvance, func(_ context.Context, r uint64) (struct{}, error) { x.advance(r); return struct{}{}, nil })
+		transport.Handle(s, mAdvance, func(_ context.Context, r uint64) (struct{}, error) {
+			x.started(r - 1)
+			x.advance(r)
+			return struct{}{}, nil
+		})
+		transport.Handle(s, mDone, func(_ context.Context, r uint64) (struct{}, error) { x.done(r); return struct{}{}, nil })
 	})
 	if err != nil {
 		return err
 	}
 
-	advance := func(next uint64) {
-		x.advance(next)
+	tell := func(method string, r uint64) {
 		var wg sync.WaitGroup
 		for _, p := range remotes {
 			wg.Go(func() {
 				cctx, cancel := context.WithTimeout(ctx, e.Topo.CallTimeout.D())
 				defer cancel()
-				_ = p.C.Call(cctx, mAdvance, next, nil)
+				_ = p.C.Call(cctx, method, r, nil)
 			})
 		}
 		wg.Wait()
 	}
+	advance := func(next uint64) {
+		x.started(next - 1)
+		x.advance(next)
+		tell(mAdvance, next)
+	}
+	finished := func(r uint64) {
+		x.done(r)
+		tell(mDone, r)
+	}
+	// A round executes for at most the lock wait plus its share and finalize writes; one whose
+	// done announcement is lost stops holding back the next after this long.
+	execBound := e.Cfg.LockTimeout.D() + execWrites*e.Topo.WriteTimeout.D()
 	enc := json.NewEncoder(log)
 	for ctx.Err() == nil {
 		r := x.current()
 		if phase3.CoordinatorForRound(r, e.Cfg.N) != uint64(k) {
 			x.waitFor(ctx, 0)
+			continue
+		}
+		if w := x.busy(execBound); w > 0 {
+			x.waitFor(ctx, w) // woken by a done announcement
 			continue
 		}
 		start := time.Now()
@@ -420,8 +498,8 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 		// Authorization of round r is over (BAC formed and its requests claimed, or failed and
 		// re-proposed by the next coordinator): round r + 1 may start while this member
 		// executes round r. Distinct batches execute in parallel, and transitions on one batch
-		// are ordered by its lock and version (Phase 4 Step 4). Each member executes one round
-		// at a time, so at most n rounds are in flight.
+		// are ordered by its lock and version (Phase 4 Step 4). At most maxExecuting rounds
+		// execute at once.
 		advance(r + 1)
 		before := l.Stats()
 		if err == nil {
@@ -434,10 +512,17 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			Adaptations: res.Adaptations, Eligibility: res.T.Eligibility, Queued: res.T.Queued, Propose: res.T.Propose, Review: res.T.Review, SpotWait: res.T.SpotWait, BAC: res.T.BAC, Execute: res.T.Execute,
 			Lock: res.T.Lock, Shares: res.T.Shares, Finalize: res.T.Finalize,
 			LockGas: gas("lock"), FinalizeGas: gas("finalize"), ExpireGas: gas("expire")}
+		for _, rj := range res.Rejected {
+			if rep.RejectedBy == nil {
+				rep.RejectedBy = map[string]int{}
+			}
+			rep.RejectedBy[rj.Err.Error()]++
+		}
 		if err != nil {
 			rep.Err = err.Error()
 		}
 		_ = enc.Encode(rep)
+		finished(r)
 	}
 	payMu.Lock()
 	defer payMu.Unlock()

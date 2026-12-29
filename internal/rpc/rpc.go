@@ -35,7 +35,7 @@ func init() {
 		phase2.ErrSignature, phase2.ErrEpoch, phase2.ErrWindow, phase2.ErrReplay, phase2.ErrPayload,
 		phase2.ErrUnknownAU, phase2.ErrState, phase2.ErrContext, phase2.ErrPolicy, phase2.ErrNotPermit,
 		phase2.ErrCredential, phase2.ErrAVC,
-		phase3.ErrCensorship, phase3.ErrAttestation, phase3.ErrAVC, phase3.ErrStale, phase3.ErrEpoch,
+		phase3.ErrCensorship, phase3.ErrAttestation, phase3.ErrAVC, phase3.ErrStale, phase3.ErrAhead, phase3.ErrEpoch,
 		phase3.ErrRevoked, phase3.ErrSnapshot, phase3.ErrBAC,
 		phase4.ErrMembership, phase4.ErrUnheld, phase4.ErrStaged, phase4.ErrBinding, phase4.ErrCoalesce,
 		phase4.ErrTransition, phase4.ErrShare, phase4.ErrShares, phase4.ErrFinalize,

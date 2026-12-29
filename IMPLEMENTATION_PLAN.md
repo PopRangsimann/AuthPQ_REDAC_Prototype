@@ -1116,6 +1116,35 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     the contract deployment is bounded by the write timeout. Logs in
     `results/ec2/prev-attempt-*`.
 
+49. **A request validated ahead of a member's replica was dropped and lost (2026-12-29,
+    found locally before any further EC2 spend).** Each member reads its own Besu node; the
+    VPS reads another. A member one block behind saw a request validated after a
+    finalization it had not seen yet, judged it stale (leaf mismatch) and sent it back. No
+    later finalization of its TID followed, so the requester never resubmitted it, and the
+    request was never finalized (`TestHarnessBound`, 1 of 31, once in 4 local runs). Fix:
+    `phase3.Fresh` returns `ErrAhead` when the request's validated version is above the
+    batch version at h; `ProposeSnapshot` keeps such a request queued (neither proposed nor
+    sent back). Test: `TestRequestAheadOfReplicaStaysQueued` (fails before the fix). Round
+    reports now carry `rejected_by` (rejections by reason), and a failed `TestHarnessBound`
+    logs the unfinished requests. Also: `infra/remote/sweep.sh` exits with the number of
+    failed experiments, so the session's last line no longer depends on reading its own log.
+    The EC2 session now starts only after the full test set and a smoke run pass on the
+    local chain (user decision 2026-12-29).
+
+50. **Executing rounds bounded at two (2026-12-29, local smoke run).** With a queue built up,
+    every member coordinated a round of B_max = 256 requests and all of them executed at
+    once: ≈ 80 touched batches each, ≈ 7 lock, share and finalize transactions per batch,
+    thousands of transactions in flight; every write timed out and nothing was finalized.
+    Fix: a member authorizes the next round only while fewer than `maxExecuting` = 2 rounds
+    execute (announced by `member.advance` and the new `member.done`; a round whose done
+    never arrives stops counting after lock timeout + 2 × write timeout). Test:
+    `TestExecutingRoundsBounded`. The laptop smoke run could not measure capacity: the local
+    chain carried ≈ 4 tx/s (225 share transactions in 54 s; other programs held CPU), and
+    the EC2 run-1 code (`9c31027`) failed the same 8 req/s point there too (0 of 502). The
+    local Besu heap is capped (`JAVA_OPTS=-Xmx640m`, `deploy/compose/besu.yml`): with the
+    default heap the kernel killed nodes under load in the 3.8 GB Docker VM.
+    `config/experiments/pilot_smoke.json` is the local functional smoke run.
+
 ---
 
 ## 10. Decisions needed

@@ -41,17 +41,6 @@ python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2])
 echo "=== $(date -u +%FT%TZ) experiments"
 # shellcheck disable=SC2086
 sh infra/remote/sweep.sh $EXPERIMENTS
-# sweep.sh prints one "exit N" line per attempt; the experiments passed if each one's last
-# attempt exited 0.
-fails=$(python3 -I - results/ec2/sweep.log $EXPERIMENTS <<'EOF'
-import sys
-last = {}
-for line in open(sys.argv[1]):
-    p = line.split()
-    if len(p) >= 5 and p[0] == "===" and p[3] == "exit":
-        last[p[2]] = p[4]
-print(sum(1 for x in sys.argv[2:] if last.get(x) != "0"))
-EOF
-)
+fails=$? # sweep.sh exits with the number of experiments whose last attempt failed
 [ "$fails" = 0 ] && finish "OK"
 finish "DONE WITH FAILURES ($fails experiments)"
