@@ -1106,6 +1106,16 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     keep a 4-validator chain producing blocks); they run first on EC2 and stop the session if
     they fail.
 
+48. **Two gate attempts on EC2 failed before any measurement (2026-12-27, 2026-12-28; ≈ $5).**
+    First: `TestSeparateProcesses` left released requests unproposed (no wake-up on release)
+    and a round that lost the race for a freed batch deferred instead of waiting; the sweep
+    tests could not reset the EC2 chain (Docker Compose). Fixed in `5538a9f`. Second: the live
+    test packages ran in parallel, so the sweep tests (now able to reset the chain) restarted
+    Besu under the attack tests; transactions were lost and one deployment waited forever.
+    Fixed: live packages run one at a time (`go test -p 1`), with one retry on a fresh chain;
+    the contract deployment is bounded by the write timeout. Logs in
+    `results/ec2/prev-attempt-*`.
+
 ---
 
 ## 10. Decisions needed

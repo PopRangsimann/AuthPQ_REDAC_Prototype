@@ -90,7 +90,11 @@ func (n *Net) Open(o cluster.Options) (cluster.Backend, error) {
 	if err != nil {
 		return fail(err)
 	}
-	reg, _, err := besu.Deploy(ctx, c, chainID, admin, sideAddrs, uint64(besu.Quorum(n.Cfg.Validators)), uint64(lt/besu.TimestampUnit))
+	// Bounded like every other write: a deployment whose transaction is never mined (a chain
+	// restarted underneath, finding 48) fails instead of waiting forever.
+	dctx, dcancel := context.WithTimeout(ctx, n.Cfg.WriteTimeout)
+	reg, _, err := besu.Deploy(dctx, c, chainID, admin, sideAddrs, uint64(besu.Quorum(n.Cfg.Validators)), uint64(lt/besu.TimestampUnit))
+	dcancel()
 	if err != nil {
 		return fail(err)
 	}

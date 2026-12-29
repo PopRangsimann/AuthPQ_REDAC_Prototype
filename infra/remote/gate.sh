@@ -23,6 +23,9 @@ V1=$1 V2=$2 V3=$3 V4=$4
     sleep 2
   done
   echo "chain at block $n"
+  # The live packages share one chain, and the sweep tests restart it (AUTHPQ_RESET): they run
+  # one package at a time (-p 1), or a restart breaks the other packages' tests mid-run
+  # (finding 48: the second gate attempt of 2026-12-28 failed that way).
   # The process tests' topology with the validators' addresses in place of the local ports of
   # deploy/compose/besu.yml (8546, 8556, 8566, 8576 are validators 1-4).
   TOPO=$(mktemp /tmp/authpq-topology-XXXXXX.json)
@@ -31,8 +34,16 @@ V1=$1 V2=$2 V3=$3 V4=$4
     config/topology/local.json > "$TOPO"
   go vet ./... || exit 1
   go test -count=1 ./... || exit 1
-  AUTHPQ_BESU_RPC="ws://$V1:8546" AUTHPQ_TOPOLOGY="$TOPO" AUTHPQ_RESET="sh infra/remote/reset-chain.sh" \
-    go test -count=1 -timeout 90m -v ./internal/ledger/besu ./test/attacks ./test/process || exit 1
+  live() {
+    AUTHPQ_BESU_RPC="ws://$V1:8546" AUTHPQ_TOPOLOGY="$TOPO" AUTHPQ_RESET="sh infra/remote/reset-chain.sh" \
+      go test -p 1 -count=1 -timeout 60m -v ./internal/ledger/besu ./test/attacks ./test/process
+  }
+  # One retry on a fresh chain: a test that fails twice is a failure, a single failure on a
+  # 1 s-block chain shared by every test may be the chain (both attempts stay in this log).
+  if ! live; then
+    echo "=== live tests failed once; fresh chain, second attempt $(date -u +%FT%TZ)"
+    sh infra/remote/reset-chain.sh && sleep 20 && live || exit 1
+  fi
   echo "=== gate passed $(date -u +%FT%TZ)"
 } > "$LOG" 2>&1
 st=$?

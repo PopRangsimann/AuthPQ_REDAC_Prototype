@@ -1,0 +1,147 @@
+=== 10.42.1.10
+instance-type: c7g.2xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 8
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 4
+Ref time (UTC)  : Mon Dec 28 08:54:18 2026
+System time     : 0.000001784 seconds slow of NTP time
+Last offset     : -0.000001559 seconds
+RMS offset      : 0.000009781 seconds
+Frequency       : 8.157 ppm fast
+Residual freq   : -0.004 ppm
+Skew            : 0.285 ppm
+Root delay      : 0.000264942 seconds
+Root dispersion : 0.000181251 seconds
+Update interval : 16.1 seconds
+Leap status     : Normal
+=== 10.42.1.11
+instance-type: c7g.xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 4
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 4
+Ref time (UTC)  : Mon Dec 28 08:54:18 2026
+System time     : 0.000001535 seconds slow of NTP time
+Last offset     : -0.000001178 seconds
+RMS offset      : 0.000005206 seconds
+Frequency       : 0.219 ppm fast
+Residual freq   : -0.004 ppm
+Skew            : 0.174 ppm
+Root delay      : 0.000267927 seconds
+Root dispersion : 0.000275389 seconds
+Update interval : 16.0 seconds
+Leap status     : Normal
+=== 10.42.1.12
+instance-type: c7g.xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 4
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 4
+Ref time (UTC)  : Mon Dec 28 08:54:19 2026
+System time     : 0.000004223 seconds fast of NTP time
+Last offset     : +0.000000976 seconds
+RMS offset      : 0.000009844 seconds
+Frequency       : 28.246 ppm slow
+Residual freq   : +0.000 ppm
+Skew            : 0.504 ppm
+Root delay      : 0.000300204 seconds
+Root dispersion : 0.000313285 seconds
+Update interval : 16.2 seconds
+Leap status     : Normal
+=== 10.42.1.13
+instance-type: c7g.xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 4
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 4
+Ref time (UTC)  : Mon Dec 28 08:54:19 2026
+System time     : 0.000002636 seconds slow of NTP time
+Last offset     : -0.000001733 seconds
+RMS offset      : 0.000020935 seconds
+Frequency       : 27.646 ppm slow
+Residual freq   : -0.003 ppm
+Skew            : 0.235 ppm
+Root delay      : 0.000242133 seconds
+Root dispersion : 0.000189587 seconds
+Update interval : 16.0 seconds
+Leap status     : Normal
+=== 10.42.1.14
+instance-type: c7g.xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 4
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 4
+Ref time (UTC)  : Mon Dec 28 08:54:20 2026
+System time     : 0.000002202 seconds slow of NTP time
+Last offset     : -0.000001943 seconds
+RMS offset      : 0.000005075 seconds
+Frequency       : 27.703 ppm slow
+Residual freq   : -0.003 ppm
+Skew            : 0.186 ppm
+Root delay      : 0.000251389 seconds
+Root dispersion : 0.000183287 seconds
+Update interval : 16.2 seconds
+Leap status     : Normal
+=== 10.42.1.21
+instance-type: c7g.4xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 16
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 2
+Ref time (UTC)  : Mon Dec 28 08:54:19 2026
+System time     : 0.000001415 seconds fast of NTP time
+Last offset     : +0.000002801 seconds
+RMS offset      : 0.000003609 seconds
+Frequency       : 9.498 ppm fast
+Residual freq   : +0.004 ppm
+Skew            : 0.516 ppm
+Root delay      : 0.000147865 seconds
+Root dispersion : 0.000034152 seconds
+Update interval : 16.3 seconds
+Leap status     : Normal
+=== 10.42.1.22
+instance-type: c7g.4xlarge
+placement/availability-zone: ap-southeast-1a
+placement/group-name: authpq-redac
+ami-id: ami-04dc538b7d1cd9e51
+nproc: 16
+6.18.65-135.196.amzn2023.aarch64
+docker 25.0.18
+Reference ID    : A9FEA97B (169.254.169.123)
+Stratum         : 2
+Ref time (UTC)  : Mon Dec 28 08:54:22 2026
+System time     : 0.000000060 seconds fast of NTP time
+Last offset     : +0.000000065 seconds
+RMS offset      : 0.000015511 seconds
+Frequency       : 5.039 ppm fast
+Residual freq   : +0.001 ppm
+Skew            : 0.136 ppm
+Root delay      : 0.000106910 seconds
+Root dispersion : 0.000026498 seconds
+Update interval : 16.0 seconds
+Leap status     : Normal
