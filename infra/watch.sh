@@ -54,7 +54,17 @@ while :; do
     # workers are gone on purpose, and an unreachable orchestrator says nothing about them.
     if [ -n "$running" ] && [ "$running" -lt "$expected" ] && $ADMIN_SSH "$O" "tmux has-session -t sweep" 2>/dev/null; then
       log "$running of $expected hosts running: recreating the missing ones"
-      sh infra/up.sh >/dev/null && sh infra/setup.sh >/dev/null && log "hosts recreated and set up" || log "recreation failed; retrying at the next check"
+      if sh infra/up.sh >/dev/null && sh infra/setup.sh >/dev/null; then
+        log "hosts recreated and set up"
+        # A runner copies its programs (/tmp/authpq-bin-*) to each host once; a replaced host
+        # lacks them, and every later run of that runner would fail at start-up (exit 127).
+        $ADMIN_SSH "$O" ". $REPO/infra/remote/hosts.sh; for b in /tmp/authpq-bin-*; do [ -d \"\$b\" ] || continue;
+          for h in \$VALIDATORS \$MEMBER_HOSTS; do \$SSH \"\$h\" \"test -d \$b\" </dev/null ||
+            { tar -cf - -C / \"\${b#/}\" | \$SSH \"\$h\" 'tar -xpf - -C /' && echo \"\$h\"; }; done; done" 2>&1 |
+          sed 's/^/  programs copied to /' && log "programs copied"
+      else
+        log "recreation failed; retrying at the next check"
+      fi
     else
       log "running ($running hosts): $($ADMIN_SSH "$O" "tail -n 1 $REPO/results/ec2/sweep.log" 2>/dev/null)"
     fi

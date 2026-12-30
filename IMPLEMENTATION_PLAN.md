@@ -1156,6 +1156,19 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     rested on a wrong premise. `maxExecuting` = 1 (the first run's behaviour, 34 req/s); the
     smoke check is a sanity floor of 25 req/s. Raising the ceiling would need a larger B_max
     (option B, not taken).
+52. **A lost host failed every run left (2026-12-30, fourth EC2 session).** Spot hosts were
+    reclaimed four times in two hours (10:58, 11:52, 11:59, 12:42 UTC); after three
+    attempts E1 held 29 of its 84 runs. Two causes, both in the runner: (i) with a host gone
+    each run fails at its chain reset within seconds, so the runs left failed in a burst (23
+    in one minute at 12:42); (ii) a runner copies its programs to a host once, so the
+    replacement (same address) lacked them and every later run failed at start-up (exit 127)
+    until the next attempt. Fix: after a failed run the sweep waits, up to `-host-wait`, for
+    `-hosts-ready` (`infra/remote/hosts-ready.sh`: each worker reachable, first boot done,
+    validators holding the orchestrator's current genesis and key), then copies the programs
+    to every host again (`Sweep.afterFailure`); `infra/remote/sweep.sh` waits on the same
+    check before each attempt, and `infra/watch.sh` copies a running runner's programs to a
+    replaced host. `FROM=experiments infra/remote/full.sh` resumes a session after its gate
+    and smoke run.
 
 ---
 

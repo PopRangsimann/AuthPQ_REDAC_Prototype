@@ -10,6 +10,8 @@
 # Its last line is "FULL OK", "FULL DONE WITH FAILURES" or "FULL FAILED <stage>";
 # infra/watch.sh waits for it.
 # Usage (repository root): sh infra/remote/full.sh
+#   FROM=experiments sh infra/remote/full.sh   resumes a session whose gate and smoke run passed
+#   (their lines stay in sweep.log): the sweep keeps every completed run.
 set -u
 . infra/remote/hosts.sh
 SMOKE_MIN=25 # req/s; a sanity floor (broken code finalizes ≈ 0), ≈ 3/4 of the 34 req/s ceiling (results/ec2-run1, E1 at 72 offered; finding 51)
@@ -27,16 +29,20 @@ finish() {
   exit 0
 }
 
-echo "=== $(date -u +%FT%TZ) gate"
-sh infra/remote/gate.sh || finish "FAILED gate"
+if [ "${FROM:-gate}" = experiments ]; then
+  echo "=== $(date -u +%FT%TZ) resuming: gate and smoke run passed earlier"
+else
+  echo "=== $(date -u +%FT%TZ) gate"
+  sh infra/remote/gate.sh || finish "FAILED gate"
 
-echo "=== $(date -u +%FT%TZ) smoke"
-ATTEMPTS=2 sh infra/remote/sweep.sh config/experiments/ec2_smoke.json
-thr=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["throughput"])' \
-  results/ec2/raw/smoke/p00/authpq/r00/summary.json 2>/dev/null || echo 0)
-echo "smoke throughput $thr req/s (gate > $SMOKE_MIN)"
-python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2]) else 1)' "$thr" "$SMOKE_MIN" ||
-  finish "FAILED smoke"
+  echo "=== $(date -u +%FT%TZ) smoke"
+  ATTEMPTS=2 sh infra/remote/sweep.sh config/experiments/ec2_smoke.json
+  thr=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["throughput"])' \
+    results/ec2/raw/smoke/p00/authpq/r00/summary.json 2>/dev/null || echo 0)
+  echo "smoke throughput $thr req/s (gate > $SMOKE_MIN)"
+  python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2]) else 1)' "$thr" "$SMOKE_MIN" ||
+    finish "FAILED smoke"
+fi
 
 echo "=== $(date -u +%FT%TZ) experiments"
 # shellcheck disable=SC2086

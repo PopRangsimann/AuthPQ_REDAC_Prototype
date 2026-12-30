@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"authpq-redac/internal/orchestrate"
 )
@@ -30,6 +31,8 @@ func main() {
 	reset := flag.String("reset", "sh deploy/besu/up.sh", "command that starts a fresh chain")
 	chainLogs := flag.String("chain-logs", "sh deploy/besu/logs.sh", "command printing the validators' logs (empty: none)")
 	ssh := flag.String("ssh", "", "ssh command and options; set, nodes listening on another host are started there (EC2, decision D3)")
+	hostsReady := flag.String("hosts-ready", "", "command exiting 0 once every host can take a run; after a failed run the sweep waits for it (empty: no wait)")
+	flag.DurationVar(&s.HostWait, "host-wait", hostWait, "longest wait for -hosts-ready after a failed run")
 	flag.Parse()
 	if s.Experiment == "" {
 		fmt.Fprintln(os.Stderr, "runner: -experiment is required")
@@ -37,6 +40,7 @@ func main() {
 	}
 	s.Reset = strings.Fields(*reset)
 	s.ChainLogs = strings.Fields(*chainLogs)
+	s.HostsReady = strings.Fields(*hostsReady)
 	s.Log = os.Stdout
 	if f := strings.Fields(*ssh); len(f) > 0 {
 		s.Remote = &orchestrate.Remote{SSH: f}
@@ -64,6 +68,10 @@ func stayAwake(ctx context.Context) error {
 	}
 	return exec.CommandContext(ctx, "caffeinate", "-i", "-s", "-w", strconv.Itoa(os.Getpid())).Start()
 }
+
+// hostWait is the default -host-wait. Source: infra/watch.sh replaces a reclaimed spot host
+// (apply + first boot + setup) in ≈ 10-20 min; the same bound as infra/remote/sweep.sh's HOST_WAIT.
+const hostWait = 45 * time.Minute
 
 // exitUsage is the exit status for a missing flag. Source: the Go flag package's status for a
 // usage error, as in the node binaries (internal/node/cli.go).
