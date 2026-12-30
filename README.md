@@ -27,6 +27,10 @@ AUTHPQ_TRANSPORT=tcp CGO_ENABLED=0 go test ./test/attacks/          # members ov
 CGO_ENABLED=0 go test ./test/process/                               # every role its own process
 ```
 
+On a Windows PC, inside WSL2 Ubuntu: `sh deploy/wsl-setup.sh [--live] [--smoke]` installs Go,
+clones the repository, generates the network keys, runs the tests and starts the chain (usage
+at the top of the file).
+
 The whole stack in Docker (builds the image, resets the chain):
 
 ```sh
