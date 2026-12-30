@@ -154,6 +154,7 @@ sh infra/status.sh               # end of the sweep log on the orchestrator
 - **Gate:** every test, plus the live-chain tests against the EC2 chain (`infra/remote/gate.sh`); the log is saved in `results/ec2/tests-*.log`.
 - **Smoke:** AuthPQ-REDAC at 128 req/s must finalize more than 40 req/s; otherwise the session stops.
 - **Teardown:** when the sweep log ends with `FULL ...`, `infra/watch.sh` copies the results to `results/ec2/` and destroys every AWS resource.
+- **Entirely on AWS (no computer of ours):** in AWS CloudShell, clone this branch and run `sh infra/cloud.sh start`; `sh infra/cloud.sh status` shows the progress. A small controller host does the watching, saves everything to a private S3 bucket, destroys the cluster and terminates itself.
 - **From a Windows PC:** use WSL2 Ubuntu, with the repository cloned inside Linux (not under `/mnt/c`). `sh infra/pc-setup.sh` installs the tools; then sign in with `aws configure`. Keep an Ubuntu window open during the session.
 - **Keep the computer awake and online** (the watcher runs under `infra/awake.sh`, which does not stop a closed lid from sleeping it).
 - **Figures:** `.venv/bin/python -I plots/figures.py e1 results/ec2/raw/E1` (`e2 <E2b> <E3>`, `e3 <E3>`).
