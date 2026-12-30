@@ -31,11 +31,11 @@ func init() {
 		besu.ErrDiverged, besu.ErrData, pqch.ErrEncoding,
 		merkle.ErrEmpty, merkle.ErrIndex, merkle.ErrProof, merkle.ErrMismatch,
 		payload.ErrMissing, payload.ErrMismatch,
-		roles.ErrNotReviewed, roles.ErrWindow, roles.ErrEvidence, roles.ErrInFlight,
+		roles.ErrNotReviewed, roles.ErrWindow, roles.ErrEvidence,
 		phase2.ErrSignature, phase2.ErrEpoch, phase2.ErrWindow, phase2.ErrReplay, phase2.ErrPayload,
 		phase2.ErrUnknownAU, phase2.ErrState, phase2.ErrContext, phase2.ErrPolicy, phase2.ErrNotPermit,
 		phase2.ErrCredential, phase2.ErrAVC,
-		phase3.ErrCensorship, phase3.ErrAttestation, phase3.ErrAVC, phase3.ErrStale, phase3.ErrEpoch,
+		phase3.ErrCensorship, phase3.ErrAttestation, phase3.ErrAVC, phase3.ErrStale, phase3.ErrAhead, phase3.ErrEpoch,
 		phase3.ErrRevoked, phase3.ErrSnapshot, phase3.ErrReference, phase3.ErrUnheld, phase3.ErrBAC,
 		phase4.ErrMembership, phase4.ErrUnheld, phase4.ErrStaged, phase4.ErrBinding, phase4.ErrCoalesce,
 		phase4.ErrTransition, phase4.ErrShare, phase4.ErrShares, phase4.ErrFinalize,
@@ -51,9 +51,9 @@ const (
 	mApprove    = "member.approve"
 	mContribute = "member.contribute"
 	mForget     = "member.forget"
-	mExclude    = "member.exclude"
 	mClaim      = "member.claim"
 	mRelease    = "member.release"
+	mExclude    = "member.exclude"
 
 	sPut     = "store.put"
 	sPutAll  = "store.put_all"
@@ -106,9 +106,9 @@ func ServeMember(s *transport.Server, m *roles.Member) {
 		return none{}, p.Contribute(r.Out, r.T)
 	})
 	transport.Handle(s, mForget, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Forget(rids) })
-	transport.Handle(s, mExclude, func(_ context.Context, rid wire.Digest) (none, error) { return none{}, p.Exclude(rid) })
 	transport.Handle(s, mClaim, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Claim(rids) })
 	transport.Handle(s, mRelease, func(_ context.Context, rids []wire.Digest) (none, error) { return none{}, p.Release(rids) })
+	transport.Handle(s, mExclude, func(_ context.Context, rid wire.Digest) (none, error) { return none{}, p.Exclude(rid) })
 }
 
 // RemotePeer reaches a member served by ServeMember. Each call is bounded by Timeout.
@@ -156,9 +156,9 @@ func (p RemotePeer) Contribute(out wire.AuthOutput, t wire.Transition) error {
 }
 
 func (p RemotePeer) Forget(rids []wire.Digest) error  { return p.call(mForget, rids, nil) }
-func (p RemotePeer) Exclude(rid wire.Digest) error    { return p.call(mExclude, rid, nil) }
 func (p RemotePeer) Claim(rids []wire.Digest) error   { return p.call(mClaim, rids, nil) }
 func (p RemotePeer) Release(rids []wire.Digest) error { return p.call(mRelease, rids, nil) }
+func (p RemotePeer) Exclude(rid wire.Digest) error    { return p.call(mExclude, rid, nil) }
 
 var _ roles.Peer = RemotePeer{}
 

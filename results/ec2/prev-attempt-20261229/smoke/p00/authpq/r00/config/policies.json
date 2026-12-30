@@ -1,0 +1,59 @@
+{
+  "policies": [
+    {
+      "PID": "P-0",
+      "Version": 1,
+      "Ops": [
+        "redact"
+      ],
+      "Require": [
+        {
+          "Key": "role",
+          "Value": "auditor"
+        }
+      ]
+    },
+    {
+      "PID": "P-1",
+      "Version": 1,
+      "Ops": [
+        "redact"
+      ],
+      "Require": [
+        {
+          "Key": "role",
+          "Value": "auditor"
+        }
+      ]
+    },
+    {
+      "PID": "P-2",
+      "Version": 1,
+      "Ops": [
+        "redact"
+      ],
+      "Require": [
+        {
+          "Key": "role",
+          "Value": "auditor"
+        }
+      ]
+    },
+    {
+      "PID": "P-3",
+      "Version": 1,
+      "Ops": [
+        "redact"
+      ],
+      "Require": [
+        {
+          "Key": "role",
+          "Value": "auditor"
+        }
+      ]
+    }
+  ],
+  "_sources": {
+    "policies": "harness.Policies(4): n_policies of the workload, each permitting redact to role=auditor"
+  }
+}

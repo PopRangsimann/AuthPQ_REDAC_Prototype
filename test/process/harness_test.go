@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +94,7 @@ func TestHarnessBound(t *testing.T) {
 	}
 	t.Logf("summary: %+v", sum)
 	if sum.Scheduled == 0 || sum.Finalized != sum.Scheduled || sum.Refused != 0 {
+		logUnfinished(t, out)
 		t.Fatalf("summary %+v: every request sent in the window should be finalized", sum)
 	}
 	f, err := os.Open(filepath.Join(out, "requests.csv"))
@@ -153,4 +155,21 @@ func TestHarnessBound(t *testing.T) {
 		t.Fatalf("%d sent of ≈ %d offered: the bound held nothing back", sent, offered)
 	}
 	t.Logf("peak in flight %d (bound %d), %d sent", peak, bound, sent)
+}
+
+// logUnfinished logs the rows of requests.csv that were not finalized, for a failed run.
+func logUnfinished(t *testing.T, out string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(out, "requests.csv"))
+	if err != nil {
+		t.Logf("requests.csv: %v", err)
+		return
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	t.Logf("requests.csv header: %s", lines[0])
+	for _, l := range lines[1:] {
+		if !strings.Contains(l, ",finalized,") {
+			t.Logf("not finalized: %s", l)
+		}
+	}
 }

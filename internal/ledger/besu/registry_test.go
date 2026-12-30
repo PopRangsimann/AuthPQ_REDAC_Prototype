@@ -162,6 +162,7 @@ func TestRegistryRules(t *testing.T) {
 	// Expiry: only after the timeout, and only with a quorum.
 	ct2 := [32]byte{0xc8}
 	send("lock (v=1)", members[1], "lock", uint64(0), uint64(1), ct2, mrNew)
+	send("share before expiry", members[1], "submitShare", uint64(0), ct2, []byte{1}, []byte{1})
 	edg, _ := ExpireDigest(chainID, r.Addr, 0, 1, ct2)
 	esigs := make([][]byte, quorum)
 	for i := range esigs {
@@ -184,6 +185,12 @@ func TestRegistryRules(t *testing.T) {
 	wantRevert(t, err, "Quorum")
 	send("expire", outsider, "expire", uint64(0), esigs)
 	send("lock after expiry", members[2], "lock", uint64(0), uint64(1), ct2, mrNew)
+	// The same (v, C^T) locked again starts with no shares: a member that shared under the
+	// expired lock shares again (it used to be refused as a duplicate, so the retry could
+	// never reach t shares).
+	send("share after re-lock", members[1], "submitShare", uint64(0), ct2, []byte{1}, []byte{1})
+	_, err = r.Send(ctx, members[1], "submitShare", uint64(0), ct2, []byte{1}, []byte{1})
+	wantRevert(t, err, "Duplicate")
 
 	// Epoch change: pk_CH must stay; the old committee loses its rights.
 	newMembers := keys(t, len(members))

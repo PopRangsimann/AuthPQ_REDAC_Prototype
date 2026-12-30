@@ -23,7 +23,6 @@ var (
 	ErrNotReviewed = errors.New("member: snapshot not reviewed")
 	ErrWindow      = errors.New("member: spot-check window Δ_S has not closed")
 	ErrEvidence    = errors.New("member: spot check failed; evidence broadcast")
-	ErrInFlight    = errors.New("member: snapshot repeats a request an earlier round is executing")
 )
 
 // Evidence is a spot-check failure: the request's VE_i, attributable to the VPS through α_i.
@@ -46,23 +45,21 @@ type Member struct {
 	Rnd    io.Reader // private randomness for spot-check sampling
 	Clk    clock.Clock
 	Honest func(op string) bool // nil = honest; tests make a member skip steps
-	// Changed, if set, is called after the proposable queue grew back: requests released or
-	// forgotten free their batches for the next proposal (a waiting coordinator re-checks).
-	Changed func()
+	// OnRelease, if set, runs after Release returned requests to the pending set, or Supply
+	// added one: a coordinator waiting for requests (internal/node) checks again instead of
+	// sleeping until a timeout.
+	OnRelease func()
 
 	mu       sync.Mutex
 	held     map[wire.Digest]wire.Validated
+	inflight map[wire.Digest]time.Time // held requests under a BAC whose round is executing → claim time
 	excluded map[wire.Digest]bool
 	reviewed map[wire.Digest]time.Time // C_r^A → time the proposal was reviewed
 	arrivals []time.Time               // when requests were received (for λ̂ as coordinator)
-	// inFlight holds requests authorized by a BAC whose execution has not ended. Rounds
-	// overlap (the paper: distinct batches are processed in parallel), so a later round must
-	// neither propose them again nor touch their batches until their transition is final.
-	inFlight map[wire.Digest]bool
 	// forwarded[rid][k] is the overdue request rid as forwarded to coordinator C_k, and
-	// freed[b] when batch b's last in-flight request left (Phase 3 Step 1, the overdue rule).
+	// freed[rid] when its last claim ended (Phase 3 Step 1, the overdue rule).
 	forwarded map[wire.Digest]map[uint64]forwarding
-	freed     map[uint64]time.Time
+	freed     map[wire.Digest]time.Time
 }
 
 // forwarding is one request forwarded to one coordinator. If the call failed (acked is false)
@@ -76,11 +73,11 @@ type forwarding struct {
 func (m *Member) init() {
 	if m.held == nil {
 		m.held = map[wire.Digest]wire.Validated{}
+		m.inflight = map[wire.Digest]time.Time{}
 		m.excluded = map[wire.Digest]bool{}
 		m.reviewed = map[wire.Digest]time.Time{}
-		m.inFlight = map[wire.Digest]bool{}
 		m.forwarded = map[wire.Digest]map[uint64]forwarding{}
-		m.freed = map[uint64]time.Time{}
+		m.freed = map[wire.Digest]time.Time{}
 	}
 }
 
@@ -121,8 +118,12 @@ func (m *Member) Held(rid wire.Digest) (wire.Validated, bool) {
 	return v, ok
 }
 
-// Pending returns the held requests a round may propose: not in flight, and not on a batch
-// with a transition in flight (its lock and version check would turn them away).
+// Pending returns every held request that is not in flight: the requests a coordinator may
+// still propose. A claim lapses after the lock timeout: an executor that stopped before
+// executing (or before releasing) its round must not hold the requests back for good, and
+// after that time its lock, if it took one, may be expired by the next executor (Phase 4
+// Step 4). A request proposed again while its first execution is still running is refused
+// as stale by whichever execution comes second.
 func (m *Member) Pending() []wire.Validated {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -132,17 +133,17 @@ func (m *Member) Pending() []wire.Validated {
 
 // pending is Pending for a caller that holds m.mu.
 func (m *Member) pending() []wire.Validated {
-	busy := map[uint64]bool{}
-	for rid := range m.inFlight {
-		if v, ok := m.held[rid]; ok {
-			busy[v.VR.B] = true
-		}
-	}
+	now := m.Clk.Now()
 	out := make([]wire.Validated, 0, len(m.held))
 	for rid, v := range m.held {
-		if !m.inFlight[rid] && !busy[v.VR.B] {
-			out = append(out, v)
+		if at, ok := m.inflight[rid]; ok {
+			if now.Sub(at) < m.Cfg.LockTimeout.D() {
+				continue
+			}
+			delete(m.inflight, rid)
+			m.freed[rid] = at.Add(m.Cfg.LockTimeout.D())
 		}
+		out = append(out, v)
 	}
 	return out
 }
@@ -171,13 +172,24 @@ func (m *Member) Supply(v wire.Validated) error {
 		return err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.init()
-	if _, ok := m.held[v.VR.RID]; !ok && !m.excluded[v.VR.RID] {
+	_, ok := m.held[v.VR.RID]
+	add := !ok && !m.excluded[v.VR.RID]
+	if add {
 		m.held[v.VR.RID] = v
-		m.changed()
+	}
+	m.mu.Unlock()
+	if add {
+		m.grew()
 	}
 	return nil
+}
+
+// grew calls OnRelease. The caller does not hold m.mu.
+func (m *Member) grew() {
+	if m.OnRelease != nil {
+		m.OnRelease()
+	}
 }
 
 // ForwardOverdue forwards every overdue request this member holds, and that a round may
@@ -223,8 +235,8 @@ func (m *Member) ForwardOverdue(r uint64, peers []Peer) error {
 }
 
 // censorshipView is what this member knows for the overdue rule about round r at height h. A
-// request on a batch that was in flight counts as forwarded only from when the batch was freed
-// here: the coordinator, told at the same time, could not propose it before.
+// request that was in flight counts as forwarded only from when its claim ended here (released
+// or lapsed): the coordinator, told at the same time, could not propose it before.
 func (m *Member) censorshipView(r, h uint64) phase3.CensorshipView {
 	ts := m.L.BlockTime(h)
 	cv := phase3.CensorshipView{ProposedAt: ts, BlockTS: ts,
@@ -238,7 +250,7 @@ func (m *Member) censorshipView(r, h uint64) phase3.CensorshipView {
 			continue
 		}
 		at := f.at
-		if fr := m.freed[v.VR.B]; fr.After(at) {
+		if fr := m.freed[v.VR.RID]; fr.After(at) {
 			at = fr
 		}
 		cv.Forwarded = append(cv.Forwarded, phase3.Forwarded{V: v, At: at})
@@ -246,34 +258,56 @@ func (m *Member) censorshipView(r, h uint64) phase3.CensorshipView {
 	return cv
 }
 
-// free takes rid out of flight and notes when its batch was freed. The caller holds m.mu.
-func (m *Member) free(rid wire.Digest) {
-	if v, ok := m.held[rid]; ok && m.inFlight[rid] {
-		m.freed[v.VR.B] = m.Clk.Now()
-	}
-	delete(m.inFlight, rid)
-}
-
-// Claim marks requests as in flight: a BAC authorized them and their execution has begun.
+// Claim marks requests as in flight: a BAC covers them and their round's execution has not
+// ended. Rounds overlap (a coordinator starts round r + 1 once round r has its BAC), so the
+// next coordinator must not propose them again. They stay held, for the share checks of
+// Phase 4 Step 3.
 func (m *Member) Claim(rids []wire.Digest) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	now := m.Clk.Now()
 	for _, r := range rids {
-		m.inFlight[r] = true
+		if _, ok := m.held[r]; ok {
+			m.inflight[r] = now
+		}
 	}
 }
 
-// Release returns in-flight requests whose execution ended without finalizing them (their
-// batch was locked or failed) to the queue, for a later round.
+// Release returns in-flight requests to the pending set: their round's execution ended
+// without finalizing them (batch deferred or failed), so a later round proposes them again.
 func (m *Member) Release(rids []wire.Digest) {
+	m.mu.Lock()
+	m.init()
+	now := m.Clk.Now()
+	for _, r := range rids {
+		if _, ok := m.inflight[r]; ok {
+			delete(m.inflight, r)
+			m.freed[r] = now
+		}
+	}
+	m.mu.Unlock()
+	m.grew()
+}
+
+// UntilClaimLapse is the time until the earliest in-flight claim lapses (see Pending), or 0 if
+// no request is in flight: a coordinator with nothing pending checks again by then.
+func (m *Member) UntilClaimLapse() time.Duration {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
-	for _, r := range rids {
-		m.free(r)
+	now := m.Clk.Now()
+	var next time.Duration
+	for _, at := range m.inflight {
+		d := at.Add(m.Cfg.LockTimeout.D()).Sub(now)
+		if d <= 0 {
+			return time.Millisecond
+		}
+		if next == 0 || d < next {
+			next = d
+		}
 	}
-	m.changed()
+	return next
 }
 
 // Forget drops requests that were finalized, or that must be revalidated.
@@ -282,17 +316,10 @@ func (m *Member) Forget(rids []wire.Digest) {
 	defer m.mu.Unlock()
 	m.init()
 	for _, r := range rids {
-		m.free(r)
 		delete(m.held, r)
+		delete(m.inflight, r)
 		delete(m.forwarded, r)
-	}
-	m.changed()
-}
-
-// changed calls Changed without blocking the caller, which holds m.mu.
-func (m *Member) changed() {
-	if m.Changed != nil {
-		go m.Changed()
+		delete(m.freed, r)
 	}
 }
 
@@ -303,7 +330,9 @@ func (m *Member) Exclude(rid wire.Digest) {
 	m.init()
 	m.excluded[rid] = true
 	delete(m.held, rid)
+	delete(m.inflight, rid)
 	delete(m.forwarded, rid)
+	delete(m.freed, rid)
 }
 
 // Review is the member's check of a proposal (Phase 3 Step 2, plus the spot checks of Phase 2
@@ -321,14 +350,6 @@ func (m *Member) Review(snap wire.Snapshot) (phase3.Commitment, *Evidence, error
 	if err != nil {
 		return phase3.Commitment{}, nil, err
 	}
-	m.mu.Lock()
-	for _, it := range snap.Items { // already authorized by an earlier round still executing
-		if m.inFlight[it.RID] {
-			m.mu.Unlock()
-			return phase3.Commitment{}, nil, ErrInFlight
-		}
-	}
-	m.mu.Unlock()
 	if err := phase3.CheckCensorship(vs, m.censorshipView(snap.Round, snap.H), m.Cfg); err != nil {
 		return phase3.Commitment{}, nil, err
 	}
@@ -351,7 +372,16 @@ func (m *Member) Review(snap wire.Snapshot) (phase3.Commitment, *Evidence, error
 	}
 	m.mu.Lock()
 	m.init()
-	m.reviewed[c.CA] = m.Clk.Now()
+	now := m.Clk.Now()
+	// A proposal is approved Δ_S after its review or never; entries older than the freshness
+	// window W_R can no longer be approved usefully, so they are dropped (the map would
+	// otherwise grow by one entry per round for the whole run).
+	for ca, at := range m.reviewed {
+		if now.Sub(at) > m.Cfg.WR.D() {
+			delete(m.reviewed, ca)
+		}
+	}
+	m.reviewed[c.CA] = now
 	m.mu.Unlock()
 	return c, nil, nil
 }

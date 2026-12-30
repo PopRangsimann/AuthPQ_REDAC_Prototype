@@ -1,0 +1,445 @@
+=== gate 2026-12-27T15:32:55Z commit 5846e7f02c884d62bf0a261f9462753feee5f4bf
+chain at block 4
+go: downloading github.com/ethereum/go-ethereum v1.17.11
+go: downloading github.com/cloudflare/circl v1.6.5
+go: downloading go.etcd.io/bbolt v1.5.1
+go: downloading github.com/fxamacker/cbor/v2 v2.10.0
+go: downloading golang.org/x/sys v0.47.0
+go: downloading github.com/x448/float16 v0.8.4
+go: downloading github.com/holiman/uint256 v1.3.2
+go: downloading github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1
+go: downloading github.com/deckarep/golang-set/v2 v2.6.0
+go: downloading github.com/fjl/jsonw v0.1.0
+go: downloading github.com/gorilla/websocket v1.4.2
+go: downloading go.opentelemetry.io/otel v1.46.0
+go: downloading go.opentelemetry.io/otel/trace v1.46.0
+go: downloading github.com/crate-crypto/go-eth-kzg v1.5.0
+go: downloading github.com/fsnotify/fsnotify v1.6.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading golang.org/x/crypto v0.55.0
+go: downloading github.com/go-logr/logr v1.4.4
+go: downloading go.opentelemetry.io/otel/metric v1.46.0
+go: downloading github.com/go-logr/stdr v1.2.2
+go: downloading go.opentelemetry.io/auto/sdk v1.2.1
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+go: downloading golang.org/x/sync v0.22.0
+go: downloading github.com/consensys/gnark-crypto v0.18.1
+go: downloading github.com/bits-and-blooms/bitset v1.20.0
+?   	authpq-redac/cmd/calibrate	[no test files]
+?   	authpq-redac/cmd/dealer	[no test files]
+?   	authpq-redac/cmd/loadgen	[no test files]
+?   	authpq-redac/cmd/member	[no test files]
+?   	authpq-redac/cmd/microbench	[no test files]
+?   	authpq-redac/cmd/pilot	[no test files]
+?   	authpq-redac/cmd/runner	[no test files]
+?   	authpq-redac/cmd/sidecar	[no test files]
+?   	authpq-redac/cmd/smoke	[no test files]
+?   	authpq-redac/cmd/vps	[no test files]
+?   	authpq-redac/contracts	[no test files]
+?   	authpq-redac/internal/baseline	[no test files]
+?   	authpq-redac/internal/baselines	[no test files]
+?   	authpq-redac/internal/baselines/bli	[no test files]
+?   	authpq-redac/internal/baselines/bliu	[no test files]
+?   	authpq-redac/internal/baselines/bxue	[no test files]
+?   	authpq-redac/internal/clock	[no test files]
+?   	authpq-redac/internal/cluster	[no test files]
+?   	authpq-redac/internal/cluster/besunet	[no test files]
+ok  	authpq-redac/internal/config	0.033s
+?   	authpq-redac/internal/crypto/field	[no test files]
+ok  	authpq-redac/internal/crypto/hash	0.012s
+ok  	authpq-redac/internal/crypto/merkle	0.041s
+ok  	authpq-redac/internal/crypto/pqch	112.398s
+ok  	authpq-redac/internal/crypto/shamir	0.004s
+ok  	authpq-redac/internal/crypto/sig	0.067s
+?   	authpq-redac/internal/deploy	[no test files]
+?   	authpq-redac/internal/harness	[no test files]
+?   	authpq-redac/internal/ledger	[no test files]
+ok  	authpq-redac/internal/ledger/besu	0.042s
+?   	authpq-redac/internal/ledger/memory	[no test files]
+ok  	authpq-redac/internal/metrics	0.005s
+?   	authpq-redac/internal/node	[no test files]
+ok  	authpq-redac/internal/orchestrate	0.276s
+ok  	authpq-redac/internal/payload	0.006s
+?   	authpq-redac/internal/protocol/phase1	[no test files]
+ok  	authpq-redac/internal/protocol/phase2	0.002s
+?   	authpq-redac/internal/protocol/phase3	[no test files]
+?   	authpq-redac/internal/protocol/phase4	[no test files]
+?   	authpq-redac/internal/protocol/wire	[no test files]
+?   	authpq-redac/internal/roles	[no test files]
+?   	authpq-redac/internal/rpc	[no test files]
+?   	authpq-redac/internal/sidecar	[no test files]
+ok  	authpq-redac/internal/transport	0.013s
+ok  	authpq-redac/internal/workload	0.044s
+ok  	authpq-redac/test/attacks	4.044s
+ok  	authpq-redac/test/lint	0.028s
+ok  	authpq-redac/test/process	0.007s
+=== RUN   TestCodecRoundTrip
+--- PASS: TestCodecRoundTrip (0.01s)
+=== RUN   TestCodecRejectsMalformed
+--- PASS: TestCodecRejectsMalformed (0.02s)
+=== RUN   TestRegistryRules
+    registry_test.go:204: gas deploy                 2450793
+    registry_test.go:204: gas anchor                  167902
+    registry_test.go:204: gas lock (v=1)              124792
+    registry_test.go:204: gas share before expiry      60736
+    registry_test.go:204: gas lock after expiry       124792
+    registry_test.go:204: gas share after re-lock      60736
+    registry_test.go:204: gas submitShare             301378
+    registry_test.go:204: gas expire                   56604
+    registry_test.go:204: gas registerKey              71962
+    registry_test.go:204: gas registerPolicy           47460
+    registry_test.go:204: gas revoke                   46292
+    registry_test.go:204: gas registerEpoch           382220
+    registry_test.go:204: gas lock                    121980
+    registry_test.go:204: gas finalize                956552
+    registry_test.go:204: gas registerEpoch (2)       260658
+--- PASS: TestRegistryRules (18.47s)
+=== RUN   TestResendFillsDroppedNonce
+2026/12/27 15:35:52 besu: receipt of 0xcf50130e5cD1dAD3fa040D2bc95B53F18078d174 nonce 2 late; resent 1 of 2 unmined transactions (nonces 1..2)
+--- PASS: TestResendFillsDroppedNonce (12.03s)
+PASS
+ok  	authpq-redac/internal/ledger/besu	30.531s
+=== RUN   TestAblationNoCoalesce
+--- PASS: TestAblationNoCoalesce (18.35s)
+=== RUN   TestAblationNoBatch
+--- PASS: TestAblationNoBatch (16.98s)
+=== RUN   TestTransitionsRequired
+--- PASS: TestTransitionsRequired (0.00s)
+=== RUN   TestAblationCosts
+    ablations_test.go:119: AuthPQ-REDAC  redactions 8 | rounds (BACs) 1 | transitions 2 | share requests 6 | ledger writes 10 | gas/redaction 677398 | calldata/redaction 24253 B
+    ablations_test.go:119: A-NoBatch     redactions 8 | rounds (BACs) 8 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702678 | calldata/redaction 96692 B
+    ablations_test.go:119: A-NoCoalesce  redactions 8 | rounds (BACs) 1 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702812 | calldata/redaction 96692 B
+--- PASS: TestAblationCosts (65.98s)
+=== RUN   TestBaselinesRedact
+=== RUN   TestBaselinesRedact/b-li
+=== RUN   TestBaselinesRedact/b-liu
+=== RUN   TestBaselinesRedact/b-xue
+--- PASS: TestBaselinesRedact (31.00s)
+    --- PASS: TestBaselinesRedact/b-li (10.97s)
+    --- PASS: TestBaselinesRedact/b-liu (10.03s)
+    --- PASS: TestBaselinesRedact/b-xue (10.00s)
+=== RUN   TestBaselineUpdateChecks
+=== RUN   TestBaselineUpdateChecks/b-li
+=== RUN   TestBaselineUpdateChecks/b-liu
+--- PASS: TestBaselineUpdateChecks (16.96s)
+    --- PASS: TestBaselineUpdateChecks/b-li (7.97s)
+    --- PASS: TestBaselineUpdateChecks/b-liu (8.99s)
+=== RUN   TestBaselineEntryChecks
+=== RUN   TestBaselineEntryChecks/b-li
+=== RUN   TestBaselineEntryChecks/b-liu
+=== RUN   TestBaselineEntryChecks/b-xue
+--- PASS: TestBaselineEntryChecks (24.00s)
+    --- PASS: TestBaselineEntryChecks/b-li (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-liu (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-xue (8.00s)
+=== RUN   TestClaim1_SetChangedAfterBAC
+--- PASS: TestClaim1_SetChangedAfterBAC (8.00s)
+=== RUN   TestClaim1_FewerThanTApprovals
+--- PASS: TestClaim1_FewerThanTApprovals (7.99s)
+=== RUN   TestClaim1_ForgedAttestation
+--- PASS: TestClaim1_ForgedAttestation (8.00s)
+=== RUN   TestClaim1_SpotCheckExcludesAndReproposes
+--- PASS: TestClaim1_SpotCheckExcludesAndReproposes (11.00s)
+=== RUN   TestClaim1_ApproveBeforeDeltaS
+--- PASS: TestClaim1_ApproveBeforeDeltaS (8.00s)
+=== RUN   TestSpotCheckStatistics
+    claim1_test.go:226: blocked 265/400 = 0.662; bound 1−(1−p)^{n_h} = 0.657 (n_h = 3), σ = 0.024
+--- PASS: TestSpotCheckStatistics (8.74s)
+=== RUN   TestClaim2_BACReusedForAnotherSet
+--- PASS: TestClaim2_BACReusedForAnotherSet (7.26s)
+=== RUN   TestClaim2_TamperedTransition
+--- PASS: TestClaim2_TamperedTransition (13.00s)
+=== RUN   TestClaim3_FewerThanTShares
+--- PASS: TestClaim3_FewerThanTShares (10.99s)
+=== RUN   TestClaim3_ForgedOrUnsignedShare
+--- PASS: TestClaim3_ForgedOrUnsignedShare (40.00s)
+=== RUN   TestClaim3_ShareFromPreviousEpoch
+--- PASS: TestClaim3_ShareFromPreviousEpoch (15.01s)
+=== RUN   TestEligibilityScanCost
+    eligibility_bench_test.go:28: 640 held, 640 eligible, 0 not: 52.657732ms total, 82.277µs per request
+--- PASS: TestEligibilityScanCost (17.73s)
+=== RUN   TestEndToEnd
+    endtoend_test.go:107: anchor          txs   2  gas/tx   1528452  calldata/tx   58244 B
+    endtoend_test.go:107: finalize        txs   3  gas/tx   1639464  calldata/tx   64494 B
+    endtoend_test.go:107: lock            txs   3  gas/tx    123661  calldata/tx     132 B
+    endtoend_test.go:107: registerEpoch   txs   1  gas/tx    477404  calldata/tx    8612 B
+    endtoend_test.go:107: registerKey     txs   4  gas/tx     95320  calldata/tx    2116 B
+    endtoend_test.go:107: registerPolicy  txs   1  gas/tx     47964  calldata/tx     164 B
+    endtoend_test.go:107: submitShare     txs   9  gas/tx    313869  calldata/tx   10724 B
+--- PASS: TestEndToEnd (14.28s)
+=== RUN   TestReplayAndWindow
+--- PASS: TestReplayAndWindow (8.00s)
+=== RUN   TestPolicyDeniesRequester
+--- PASS: TestPolicyDeniesRequester (8.00s)
+=== RUN   TestConflictingRequestsAndStaleAtPhase3
+--- PASS: TestConflictingRequestsAndStaleAtPhase3 (11.01s)
+=== RUN   TestStaleAtPhase4OtherLeavesStillExecute
+--- PASS: TestStaleAtPhase4OtherLeavesStillExecute (14.00s)
+=== RUN   TestRevokedRequester
+--- PASS: TestRevokedRequester (17.98s)
+=== RUN   TestCensoringCoordinator
+--- PASS: TestCensoringCoordinator (0.00s)
+=== RUN   TestStagedPayloadMissingOrMismatched
+--- PASS: TestStagedPayloadMissingOrMismatched (16.02s)
+=== RUN   TestConcurrentTransitionsLockAndRebase
+    freshness_test.go:199: locked batch: deferred [] executed [[0 28 149 88 13 26 157 242 73 29 252 173 147 57 210 71 224 83 142 176 72 225 3 114 181 69 38 211 39 46 41 184]]
+--- FAIL: TestConcurrentTransitionsLockAndRebase (73.00s)
+=== RUN   TestLockExpiry
+--- PASS: TestLockExpiry (84.98s)
+=== RUN   TestOldPayloadDeletedEverywhere
+--- PASS: TestOldPayloadDeletedEverywhere (11.02s)
+=== RUN   TestAbandonedLockReleased
+--- PASS: TestAbandonedLockReleased (47.00s)
+=== RUN   TestSendBackKeepsFinalizedPayload
+--- PASS: TestSendBackKeepsFinalizedPayload (10.99s)
+=== RUN   TestMemberCatchesUpBeforeContributing
+    freshness_test.go:404: in-memory only: wraps the members' ledger to simulate a lagging replica
+--- SKIP: TestMemberCatchesUpBeforeContributing (0.00s)
+=== RUN   TestFinalizeSurvivesNodeBehind
+    freshness_test.go:451: in-memory only: wraps the members' ledger to simulate a node that is behind
+--- SKIP: TestFinalizeSurvivesNodeBehind (0.00s)
+=== RUN   TestOverlappingRounds
+--- PASS: TestOverlappingRounds (15.02s)
+=== RUN   TestRoundSurvivesDroppedConnection
+2026/12/27 15:46:32 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:32 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:32 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:32 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:32 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:34 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/27 15:46:34 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:34 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/27 15:46:34 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:34 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/27 15:46:34 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:34 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/27 15:46:34 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/27 15:46:34 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+--- PASS: TestRoundSurvivesDroppedConnection (12.00s)
+=== RUN   TestSharesStopAtT
+--- PASS: TestSharesStopAtT (12.01s)
+=== RUN   TestFaultyMemberReplaced
+--- PASS: TestFaultyMemberReplaced (46.98s)
+FAIL
+FAIL	authpq-redac/test/attacks	731.277s
+=== RUN   TestHarnessRun
+    harness_test.go:36: summary: {Scheduled:25 Finalized:25 Refused:0 Resubmitted:8 Throughput:1.1666666666666667 LatencyP50:7.853587625s LatencyP95:18.180130686s LatencyP99:19.188571654s SendLagP99:1.038423ms SendLagMax:1.038423ms SetupDuration:894.380698ms WindowStart:2026-12-27 15:35:33.145642589 +0000 UTC WindowEnd:2026-12-27 15:35:45.145642589 +0000 UTC}
+--- PASS: TestHarnessRun (36.29s)
+=== RUN   TestHarnessBound
+    harness_test.go:94: summary: {Scheduled:41 Finalized:41 Refused:0 Resubmitted:31 Throughput:3.4166666666666665 LatencyP50:14.017661166s LatencyP95:42.956997785s LatencyP99:52.933013225s SendLagP99:0s SendLagMax:0s SetupDuration:469.366203ms WindowStart:2026-12-27 15:36:08.097990403 +0000 UTC WindowEnd:2026-12-27 15:36:20.097990403 +0000 UTC}
+    harness_test.go:155: peak in flight 64 (bound 64), 105 sent
+--- PASS: TestHarnessBound (63.00s)
+=== RUN   TestSeparateProcesses
+    process_test.go:108: SMOKE-1798385827638062735-0-5 not finalized: context deadline exceeded
+    process_test.go:91: ---- vps output:
+    process_test.go:91: ---- member-1 output:
+        {"kind":"round","start":"2026-12-27T15:37:10.036654316Z","end":"2026-12-27T15:37:14.071293593Z","round":0,"coordinator":1,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":124077,"queued":1,"propose_ns":17188,"review_ns":732652,"bac_ns":1330549,"spot_wait_ns":1000265332,"execute_ns":3031865146,"lock_ns":991175319,"shares_ns":1026597333,"finalize_ns":1013588483,"lock_gas":122712,"finalize_gas":1637293,"expire_gas":0}
+    process_test.go:91: ---- member-2 output:
+        {"kind":"round","start":"2026-12-27T15:37:11.039372329Z","end":"2026-12-27T15:37:15.031091587Z","round":1,"coordinator":2,"m":1,"executed":0,"rejected":0,"deferred":1,"dropped":0,"batches":1,"adaptations":0,"eligibility_ns":312412,"queued":3,"propose_ns":21011,"review_ns":789951,"bac_ns":771750,"spot_wait_ns":1000015673,"execute_ns":2989509702,"lock_ns":0,"shares_ns":0,"finalize_ns":0,"lock_gas":0,"finalize_gas":0,"expire_gas":0}
+    process_test.go:91: ---- member-3 output:
+        {"kind":"round","start":"2026-12-27T15:37:12.041531116Z","end":"2026-12-27T15:37:17.052826376Z","round":2,"coordinator":3,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":200136,"queued":2,"propose_ns":19436,"review_ns":689671,"bac_ns":1446437,"spot_wait_ns":1000089994,"execute_ns":4008537020,"lock_ns":1982625521,"shares_ns":1025618272,"finalize_ns":999742885,"lock_gas":125536,"finalize_gas":1635717,"expire_gas":0}
+    process_test.go:91: ---- member-4 output:
+        {"kind":"round","start":"2026-12-27T15:37:13.04425813Z","end":"2026-12-27T15:37:17.054820583Z","round":3,"coordinator":4,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":131798,"queued":1,"propose_ns":17415,"review_ns":11934623,"bac_ns":1019789,"spot_wait_ns":1000297453,"execute_ns":2996556694,"lock_ns":972131211,"shares_ns":1033520924,"finalize_ns":990400952,"lock_gas":122736,"finalize_gas":1637561,"expire_gas":0}
+    process_test.go:91: ---- sidecar-1 output:
+    process_test.go:91: ---- sidecar-2 output:
+    process_test.go:91: ---- sidecar-3 output:
+    process_test.go:91: ---- sidecar-4 output:
+--- FAIL: TestSeparateProcesses (185.58s)
+=== RUN   TestWaitsForSetupBlock
+    process_test.go:207: opened 2.373299584s after asking, at block 427 (setup block 427)
+--- PASS: TestWaitsForSetupBlock (8.39s)
+=== RUN   TestSweep
+    sweep_test.go:52: 
+    sweep_test.go:54: orchestrate: reset: exit status 125
+        unknown shorthand flag: 'f' in -f
+        See 'docker --help'.
+        
+        Usage:  docker [OPTIONS] COMMAND
+        
+        A self-sufficient runtime for containers
+        
+        Common Commands:
+          run         Create and run a new container from an image
+          exec        Execute a command in a running container
+          ps          List containers
+          build       Build an image from a Dockerfile
+          pull        Download an image from a registry
+          push        Upload an image to a registry
+          images      List images
+          login       Log in to a registry
+          logout      Log out from a registry
+          search      Search Docker Hub for images
+          version     Show the Docker version information
+          info        Display system-wide information
+        
+        Management Commands:
+          builder     Manage builds
+          buildx*     Docker Buildx (Docker Inc., 0.12.2-m.2)
+          container   Manage containers
+          context     Manage contexts
+          image       Manage images
+          manifest    Manage Docker image manifests and manifest lists
+          network     Manage networks
+          plugin      Manage plugins
+          system      Manage Docker
+          trust       Manage trust on Docker images
+          volume      Manage volumes
+        
+        Swarm Commands:
+          swarm       Manage Swarm
+        
+        Commands:
+          attach      Attach local standard input, output, and error streams to a running container
+          commit      Create a new image from a container's changes
+          cp          Copy files/folders between a container and the local filesystem
+          create      Create a new container
+          diff        Inspect changes to files or directories on a container's filesystem
+          events      Get real time events from the server
+          export      Export a container's filesystem as a tar archive
+          history     Show the history of an image
+          import      Import the contents from a tarball to create a filesystem image
+          inspect     Return low-level information on Docker objects
+          kill        Kill one or more running containers
+          load        Load an image from a tar archive or STDIN
+          logs        Fetch the logs of a container
+          pause       Pause all processes within one or more containers
+          port        List port mappings or a specific mapping for the container
+          rename      Rename a container
+          restart     Restart one or more containers
+          rm          Remove one or more containers
+          rmi         Remove one or more images
+          save        Save one or more images to a tar archive (streamed to STDOUT by default)
+          start       Start one or more stopped containers
+          stats       Display a live stream of container(s) resource usage statistics
+          stop        Stop one or more running containers
+          tag         Create a tag TARGET_IMAGE that refers to SOURCE_IMAGE
+          top         Display the running processes of a container
+          unpause     Unpause all processes within one or more containers
+          update      Update configuration of one or more containers
+          wait        Block until one or more containers stop, then print their exit codes
+        
+        Global Options:
+              --config string      Location of client config files (default
+                                   "/home/ec2-user/.docker")
+          -c, --context string     Name of the context to use to connect to the
+                                   daemon (overrides DOCKER_HOST env var and
+                                   default context set with "docker context use")
+          -D, --debug              Enable debug mode
+          -H, --host list          Daemon socket to connect to
+          -l, --log-level string   Set the logging level ("debug", "info",
+                                   "warn", "error", "fatal") (default "info")
+              --tls                Use TLS; implied by --tlsverify
+              --tlscacert string   Trust certs signed only by this CA (default
+                                   "/home/ec2-user/.docker/ca.pem")
+              --tlscert string     Path to TLS certificate file (default
+                                   "/home/ec2-user/.docker/cert.pem")
+              --tlskey string      Path to TLS key file (default
+                                   "/home/ec2-user/.docker/key.pem")
+              --tlsverify          Use TLS and verify the remote
+          -v, --version            Print version information and quit
+        
+        Run 'docker COMMAND --help' for more information on a command.
+        
+        For more help on how to use Docker, head to https://docs.docker.com/go/guides/
+        
+        
+--- FAIL: TestSweep (0.55s)
+=== RUN   TestSweepBaselines
+    sweep_test.go:136: 
+    sweep_test.go:138: orchestrate: reset: exit status 125
+        unknown shorthand flag: 'f' in -f
+        See 'docker --help'.
+        
+        Usage:  docker [OPTIONS] COMMAND
+        
+        A self-sufficient runtime for containers
+        
+        Common Commands:
+          run         Create and run a new container from an image
+          exec        Execute a command in a running container
+          ps          List containers
+          build       Build an image from a Dockerfile
+          pull        Download an image from a registry
+          push        Upload an image to a registry
+          images      List images
+          login       Log in to a registry
+          logout      Log out from a registry
+          search      Search Docker Hub for images
+          version     Show the Docker version information
+          info        Display system-wide information
+        
+        Management Commands:
+          builder     Manage builds
+          buildx*     Docker Buildx (Docker Inc., 0.12.2-m.2)
+          container   Manage containers
+          context     Manage contexts
+          image       Manage images
+          manifest    Manage Docker image manifests and manifest lists
+          network     Manage networks
+          plugin      Manage plugins
+          system      Manage Docker
+          trust       Manage trust on Docker images
+          volume      Manage volumes
+        
+        Swarm Commands:
+          swarm       Manage Swarm
+        
+        Commands:
+          attach      Attach local standard input, output, and error streams to a running container
+          commit      Create a new image from a container's changes
+          cp          Copy files/folders between a container and the local filesystem
+          create      Create a new container
+          diff        Inspect changes to files or directories on a container's filesystem
+          events      Get real time events from the server
+          export      Export a container's filesystem as a tar archive
+          history     Show the history of an image
+          import      Import the contents from a tarball to create a filesystem image
+          inspect     Return low-level information on Docker objects
+          kill        Kill one or more running containers
+          load        Load an image from a tar archive or STDIN
+          logs        Fetch the logs of a container
+          pause       Pause all processes within one or more containers
+          port        List port mappings or a specific mapping for the container
+          rename      Rename a container
+          restart     Restart one or more containers
+          rm          Remove one or more containers
+          rmi         Remove one or more images
+          save        Save one or more images to a tar archive (streamed to STDOUT by default)
+          start       Start one or more stopped containers
+          stats       Display a live stream of container(s) resource usage statistics
+          stop        Stop one or more running containers
+          tag         Create a tag TARGET_IMAGE that refers to SOURCE_IMAGE
+          top         Display the running processes of a container
+          unpause     Unpause all processes within one or more containers
+          update      Update configuration of one or more containers
+          wait        Block until one or more containers stop, then print their exit codes
+        
+        Global Options:
+              --config string      Location of client config files (default
+                                   "/home/ec2-user/.docker")
+          -c, --context string     Name of the context to use to connect to the
+                                   daemon (overrides DOCKER_HOST env var and
+                                   default context set with "docker context use")
+          -D, --debug              Enable debug mode
+          -H, --host list          Daemon socket to connect to
+          -l, --log-level string   Set the logging level ("debug", "info",
+                                   "warn", "error", "fatal") (default "info")
+              --tls                Use TLS; implied by --tlsverify
+              --tlscacert string   Trust certs signed only by this CA (default
+                                   "/home/ec2-user/.docker/ca.pem")
+              --tlscert string     Path to TLS certificate file (default
+                                   "/home/ec2-user/.docker/cert.pem")
+              --tlskey string      Path to TLS key file (default
+                                   "/home/ec2-user/.docker/key.pem")
+              --tlsverify          Use TLS and verify the remote
+          -v, --version            Print version information and quit
+        
+        Run 'docker COMMAND --help' for more information on a command.
+        
+        For more help on how to use Docker, head to https://docs.docker.com/go/guides/
+        
+        
+--- FAIL: TestSweepBaselines (0.55s)
+FAIL
+FAIL	authpq-redac/test/process	294.360s
+FAIL

@@ -1,0 +1,36 @@
+{
+  "task": {
+    "order": 0,
+    "point": 0,
+    "scheme": "authpq",
+    "repeat": 0,
+    "seed": 1
+  },
+  "point": {
+    "rate": 128
+  },
+  "started": "2026-12-29T12:35:12.519570153Z",
+  "ended": "2026-12-29T12:39:04.891607347Z",
+  "summary": {
+    "scheduled": 3851,
+    "finalized": 1272,
+    "refused": 0,
+    "resubmitted": 2110,
+    "throughput": 30.566666666666666,
+    "latency_p50_ns": 55659837952,
+    "latency_p95_ns": 67479059902,
+    "latency_p99_ns": 77165458193,
+    "send_lag_p99_ns": 1059442,
+    "send_lag_max_ns": 22685161,
+    "setup_ns": 12865498545,
+    "window_start": "2026-12-29T12:36:33.122507304Z",
+    "window_end": "2026-12-29T12:37:03.122507304Z"
+  },
+  "chain": {
+    "blocks": 30,
+    "late_blocks": 0,
+    "max_interval_ns": 1000000000
+  },
+  "monotonic_ns": 232372037207,
+  "wall_ns": 232372037194
+}

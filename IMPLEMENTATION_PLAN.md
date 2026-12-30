@@ -1,6 +1,6 @@
 # AuthPQ-REDAC Prototype — Implementation Plan (v2)
 
-Status: **plan only, no code yet**
+Status: **implemented through M9; full EC2 sweep (M10) prepared, run with `sh infra/full.sh`**
 - v1: 2026-12-10
 - v2: 2026-12-11 — aligned with the latest paper (Phases 1–4 and Security Analysis as revised)
 - v2.1: 2026-12-11 — two run environments: local first, reported measurements on AWS EC2
@@ -384,9 +384,12 @@ All E1–E3 runs record `n`, `t`, `p`, `Δ_S`, the block period and all fixed va
 paper's Experimental Setup can be filled in (it currently contains `XXX` placeholders).
 
 **Paper figures: exactly three**, one per experiment, matching the paper's Figures 2–4. Each
-is one vector PDF of column width (`\columnwidth`) with two panels, (a) and (b), and keeps the
-file name the paper's LaTeX already includes. Ablation and `p` series appear as extra lines
-inside these figures; all other outputs are tables. Only EC2 results go into them; local
+is one vector PDF of column width (`\columnwidth`) with **one graph comparing AuthPQ-REDAC with
+B-Li, B-Liu and B-Xue** (user decision 2026-12-16: whole-system comparison, no sub-measurement
+lines): Fig. 2 p95 latency against completed throughput, Fig. 3 authorization per request
+against n, Fig. 4 PQCH adaptations per 1,000 redactions against s. The former two-panel
+versions with ablation and `p` series are kept as `plots/figures.py e*-detail` (written to
+`figures/detail/`); all other outputs are tables. Only EC2 results go into them; local
 pilot runs produce the same three files under `results/pilot/` for checking.
 
 ### E1 — End-to-end scalability
@@ -512,8 +515,8 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M6 | Baselines + ablations | `docs/baselines.md` with page references; B-Li, B-Liu, B-Xue, A-NoBatch, A-NoCoalesce | ✅ Done 2026-12-13: ablations 2026-12-12; baselines B-Li, B-Liu, B-Xue built and tested on the approved models (Q3 approved 2026-12-13; implementation choices I1–I9 in `docs/baselines.md`) |
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
-| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | Not started |
-| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | Not started |
+| M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | ✅ Done 2026-12-14/15 (first sweep ran on it); 2026-12-27: one-command unattended session (`infra/full.sh`: gate with the §7 live tests on the EC2 chain, smoke gate, E1–E3, workers powered off, results copied and cluster destroyed by `infra/watch.sh`) |
+| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | First sweep done 2026-12-14/15 with sequential rounds (`results/ec2-run1/`, finding 47); full sweep with overlapping rounds prepared 2026-12-27 (`sh infra/full.sh`), not yet run |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
 
 ### 9.1 Progress log
@@ -630,7 +633,7 @@ staging included), `member.contribute` ≈ 22 KB per call.
 Prototype limitations (state them in the paper's setup section where they matter):
 8. No coordinator fail-over: if a coordinator crashes mid-round, the round is not re-proposed by
    the next member. The experiments run without crash faults; a censoring
-   coordinator is refused by the members and the next one proposes (finding 49), but one that
+   coordinator is refused by the members and the next one proposes (finding 55), but one that
    proposes nothing is not replaced.
 9. The transport is not authenticated (a deployment would use mutual TLS). Every protocol
    decision is still signed (ML-DSA) or attested (ECDSA), so a forged message is rejected, but a
@@ -1067,7 +1070,109 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     - Approved baseline choices that favour the baselines (I3 no freshness gate, I7 B-Xue
       without the request signature, unsigned approvals) and one that does not (I1 B-Li one
       block at a time) are unchanged.
-47. **Rounds overlap, and Δ_S is derived (user decision 2026-12-14).** Following the paper
+47. **First EC2 sweep and the fixes before the full run (2026-12-14 – 2026-12-27).** The first
+    sweep (ap-southeast-1, c7g, D3 (b), D8 (a); calibrate2 24/24, E1 72/72, E2a 36/36, E2b
+    30/30, E3 50/50 runs; ≈ $20) is archived in `results/ec2-run1/`. AuthPQ-REDAC levelled at
+    ≈ 34 req/s: at saturation a round took m = B_max = 256 and ≈ 7.8 s, of which authorization
+    ≈ 38 ms and Δ_S 0.25 s, the rest chain execution (lock 1.3 s, shares 3.5 s, finalize 3.3 s).
+    Members and sidecars used ≈ 0.2 of a core, so the limit was waiting for blocks, not CPU.
+    Fixed (user decision 2026-12-27, "fix everything"):
+    - **Overlapping rounds** (finding 46's first open point). A coordinator starts round r + 1
+      once round r has its BAC; requests under a BAC are claimed (in flight) at every member
+      and not proposed again until the round's execution finalizes, rejects or releases them.
+      A claim lapses after the lock timeout (an executor that stopped). An executor that finds
+      its batch locked by an earlier round waits for that transition and rebases onto it, up
+      to the lock timeout, then defers. Each member executes one round at a time, so at most
+      n rounds are in flight. Tests: `TestOverlappingRounds`, `TestAbandonedLockReleased`.
+    - **Contract lock id** now includes a per-batch lock counter: a batch locked again for the
+      same (v, C^T) after an expiry starts with no shares (before, every share of the retry was
+      refused as a duplicate). Test added to `TestRegistryRules`.
+    - **Nonce cache** expiry is a queue (amortized O(1) per request; it scanned every
+      remembered nonce per request). **Error codes** across RPC take the first sentinel in
+      the error tree (map order made them vary). The members' **reviewed-proposal map** is
+      pruned after W_R.
+    - **Per-round gas** (finding 46's E3 point): each round report carries its executor's lock,
+      finalize and expiry gas; Fig. 4 detail divides the rounds' gas (plus t shares per
+      adaptation) by their redactions, with no window-edge effect.
+    - **Plots:** hollow "members queue for a core" markers count pinned CPU sets on EC2;
+      `summarize.py` uses the harness's latency origin and figures.py's authorization time;
+      figures are written next to the raw data.
+    - **Configs:** E1 is a doubling ladder 8–512 req/s for every scheme (fixed in advance);
+      E2/E3 sources updated for overlapping rounds; `ec2_smoke.json` gates the session.
+    - **Session:** `infra/full.sh` runs everything unattended (two committee hosts from the
+      start, so E2b runs in the same session); `infra/watch.sh` follows the Mac's IP, replaces
+      reclaimed spot hosts and tears down at the end.
+    Not verified locally: the live-chain tests (Docker Desktop here has 3.8 GB and could not
+    keep a 4-validator chain producing blocks); they run first on EC2 and stop the session if
+    they fail.
+
+48. **Two gate attempts on EC2 failed before any measurement (2026-12-27, 2026-12-28; ≈ $5).**
+    First: `TestSeparateProcesses` left released requests unproposed (no wake-up on release)
+    and a round that lost the race for a freed batch deferred instead of waiting; the sweep
+    tests could not reset the EC2 chain (Docker Compose). Fixed in `5538a9f`. Second: the live
+    test packages ran in parallel, so the sweep tests (now able to reset the chain) restarted
+    Besu under the attack tests; transactions were lost and one deployment waited forever.
+    Fixed: live packages run one at a time (`go test -p 1`), with one retry on a fresh chain;
+    the contract deployment is bounded by the write timeout. Logs in
+    `results/ec2/prev-attempt-*`.
+
+49. **A request validated ahead of a member's replica was dropped and lost (2026-12-29,
+    found locally before any further EC2 spend).** Each member reads its own Besu node; the
+    VPS reads another. A member one block behind saw a request validated after a
+    finalization it had not seen yet, judged it stale (leaf mismatch) and sent it back. No
+    later finalization of its TID followed, so the requester never resubmitted it, and the
+    request was never finalized (`TestHarnessBound`, 1 of 31, once in 4 local runs). Fix:
+    `phase3.Fresh` returns `ErrAhead` when the request's validated version is above the
+    batch version at h; `ProposeSnapshot` keeps such a request queued (neither proposed nor
+    sent back). Test: `TestRequestAheadOfReplicaStaysQueued` (fails before the fix). Round
+    reports now carry `rejected_by` (rejections by reason), and a failed `TestHarnessBound`
+    logs the unfinished requests. Also: `infra/remote/sweep.sh` exits with the number of
+    failed experiments, so the session's last line no longer depends on reading its own log.
+    The EC2 session now starts only after the full test set and a smoke run pass on the
+    local chain (user decision 2026-12-29).
+
+50. **Executing rounds bounded at two (2026-12-29, local smoke run).** With a queue built up,
+    every member coordinated a round of B_max = 256 requests and all of them executed at
+    once: ≈ 80 touched batches each, ≈ 7 lock, share and finalize transactions per batch,
+    thousands of transactions in flight; every write timed out and nothing was finalized.
+    Fix: a member authorizes the next round only while fewer than `maxExecuting` = 2 rounds
+    execute (announced by `member.advance` and the new `member.done`; a round whose done
+    never arrives stops counting after lock timeout + 2 × write timeout). Test:
+    `TestExecutingRoundsBounded`. The laptop smoke run could not measure capacity: the local
+    chain carried ≈ 4 tx/s (225 share transactions in 54 s; other programs held CPU), and
+    the EC2 run-1 code (`9c31027`) failed the same 8 req/s point there too (0 of 502). The
+    local Besu heap is capped (`JAVA_OPTS=-Xmx640m`, `deploy/compose/besu.yml`): with the
+    default heap the kernel killed nodes under load in the 3.8 GB Docker VM.
+    `config/experiments/pilot_smoke.json` is the local functional smoke run.
+
+51. **Rounds execute one at a time again (user decision 2026-12-30, option A).** The third EC2
+    session (2026-12-29, `b429680`) passed the whole gate on the EC2 chain, then the smoke
+    run (128 req/s offered) finalized 30.6 req/s, below the 40 req/s check, and the session
+    stopped (≈ $2; three attempts ≈ $7). Cause: at saturation a round of B_max = 256
+    requests touches ≈ 80 of the 100 batches, and transitions on one batch are serial (lock
+    7–9 s waiting for the previous round, shares 3.5 s, finalize 3 s), so the ceiling is
+    ≈ B_max / 7 s ≈ 35 req/s whatever the overlap; a second executing round only waits, and
+    ≈ 13 % of its requests failed the freshness gate (resubmitted). The overlap of finding 47
+    rested on a wrong premise. `maxExecuting` = 1 (the first run's behaviour, 34 req/s); the
+    smoke check is a sanity floor of 25 req/s. Raising the ceiling would need a larger B_max
+    (option B, not taken).
+52. **A lost host failed every run left (2026-12-30, fourth EC2 session).** Spot hosts were
+    reclaimed four times in two hours (10:58, 11:52, 11:59, 12:42 UTC); after three
+    attempts E1 held 29 of its 84 runs. Two causes, both in the runner: (i) with a host gone
+    each run fails at its chain reset within seconds, so the runs left failed in a burst (23
+    in one minute at 12:42); (ii) a runner copies its programs to a host once, so the
+    replacement (same address) lacked them and every later run failed at start-up (exit 127)
+    until the next attempt. Fix: after a failed run the sweep waits, up to `-host-wait`, for
+    `-hosts-ready` (`infra/remote/hosts-ready.sh`: each worker reachable, first boot done,
+    validators holding the orchestrator's current genesis and key), then copies the programs
+    to every host again (`Sweep.afterFailure`); `infra/remote/sweep.sh` waits on the same
+    check before each attempt, and `infra/watch.sh` copies a running runner's programs to a
+    replaced host. `FROM=experiments infra/remote/full.sh` resumes a session after its gate
+    and smoke run.
+53. **Rounds overlap, and Δ_S is derived (user decision 2026-12-14; pilot, on `main`).**
+    [Findings 53–55 were 47–49 on `main`; renumbered in the merge of 2026-12-30. The overlap
+    described here (busy batches left out, `ErrInFlight`) was replaced in that merge by the EC2
+    branch's (findings 47, 50, 51); the timer derivation stands for the pilot.] Following the paper
     ("distinct batches can be processed in parallel"), a coordinator now hands the next round
     to its successor as soon as its own round is authorized, and executes its batches while the
     next round is formed, reviewed and approved. Safety rests on what the paper already has —
@@ -1095,7 +1200,7 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     It covers every pilot setting and is larger than any single setting needs, so it counts
     against AuthPQ-REDAC. With overlap, AuthPQ-REDAC kept up with the offered 8 req/s at
     m = 256 and m = 64 (7.8–8.5 req/s finalized; it reached 5.7–6.7 req/s before).
-48. **Pilot rerun on the overlap code stopped; continue on EC2 (user decision 2026-12-15).**
+54. **Pilot rerun on the overlap code stopped; continue on EC2 (user decision 2026-12-15).**
     The rerun of E1, E3, E2a, E2b on `f430194` (overlapping rounds, Δ_S = 477 ms) was stopped
     by the user to move to EC2. State in `results/pilot/raw/`: E1 34 runs complete, E3 16 of 25,
     E2a 8 of 18, E2b not started; the previous full pilot (`e084068`, sequential rounds, Δ_S
@@ -1107,7 +1212,7 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     without a source, and keep the failure watch armed for the whole queue. Next: M9 (EC2
     provisioning, smoke tests), then δ_net and Δ_S derived again from EC2 calibration runs
     (`pilot_timers.json` → an EC2 copy), then M10.
-49. **The overdue (anti-censorship) rule was never applied; now it is (2026-12-30).**
+55. **The overdue (anti-censorship) rule was never applied; now it is (2026-12-30).**
     `CheckCensorship` existed and was unit-tested, but every member reviewed proposals without a
     view of what it had forwarded, so the check was skipped, and nothing forwarded overdue
     requests. Now every member forwards its overdue requests to the current coordinator
@@ -1118,7 +1223,8 @@ are listed for review as I1–I9 in `docs/baselines.md`.
       between their queue and the arrival. The rule therefore takes effect up to a block later.
     - Rule (b) now counts only requests forwarded in time, after the per-TID selection, as the
       paper says; before, it counted every overdue request held.
-    - A request on a batch in flight is not required until δ_net after the batch is freed.
+    - A request in flight (claimed by a round that is executing) is not required until δ_net
+      after its claim ends, released or lapsed.
     - A member that lacks a proposed request now obtains it from the coordinator (Step 2);
       before, it refused.
     - A failed round's log line now carries the members' reasons.
@@ -1134,6 +1240,7 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     limitation 9).
     Measurements: forwarding adds messages when requests are overdue, so the runs before this
     change are not comparable under overload; δ_net and Δ_S are derived again on EC2 anyway.
+    Merged with the EC2 branch on 2026-12-30: no EC2 run before that merge applied the rule.
 
 ---
 
@@ -1144,8 +1251,11 @@ The proposed default is what the plan above assumes. Nothing is fixed until you 
 Status (2026-12-11): **D1** — (a) in use; you chose its ring version in M2.
 **D6 confirmed** — (i) validator sidecars with 3-of-4 attestations. **D7 confirmed** — (i)
 shares on the PBN as the paper specifies (≈ 10.5 KB per share: 7.2 KB packed partial + 3.3 KB
-ML-DSA-65 signature; the earlier ≈ 20 KB figure assumed 32-bit coefficients). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3, D4, D5,
-D8 open** (needed at M6 and M9).
+ML-DSA-65 signature; the earlier ≈ 20 KB figure assumed 32-bit coefficients). **D2 confirmed** — (a) no PQZK; experiments use directly checked policies (H(NO-PQZK)), and the paper states that PQZK is outside the measured setup. **D3 decided 2026-12-14: (b)**
+— separate instances per role group (orchestrator with VPS and load generator; four validator
+hosts, each with its sidecar; two committee hosts, one pinned vCPU per member up to n = 32;
+`infra/main.tf`, `config/topology/ec2.json`). **D8 decided 2026-12-14: (a)** — `arm64` Graviton
+(`c7g`). **D4, D5 open.**
 
 | # | Decision | Options | Proposed default |
 |---|---|---|---|

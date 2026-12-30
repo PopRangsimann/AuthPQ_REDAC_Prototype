@@ -126,8 +126,8 @@ func TestCensoringCoordinatorRefused(t *testing.T) {
 }
 
 // TestCensorshipHonestCoordinators: under the same conditions an honest coordinator is never
-// refused: a full batch out of more overdue requests, two requests on one transaction, an
-// overdue request held back for a batch in flight, and that request once the batch is free.
+// refused: a full batch out of more overdue requests, two requests on one transaction, overdue
+// requests left out because an earlier round is executing them, and the rest once it ended.
 func TestCensorshipHonestCoordinators(t *testing.T) {
 	cfg := testCfg(4, 3, 0)
 	cfg.BMax = 2
@@ -147,8 +147,8 @@ func TestCensorshipHonestCoordinators(t *testing.T) {
 			t.Fatalf("round %d: honest coordinator refused: %v", r, err)
 		}
 		got := map[wire.Digest]bool{}
-		for _, rid := range rids(res.Out.Snapshot.Items) {
-			got[rid] = true
+		for _, it := range res.Out.Snapshot.Items {
+			got[it.RID] = true
 		}
 		if len(got) != len(want) {
 			t.Fatalf("round %d: %d requests, want %d", r, len(got), len(want))
@@ -161,20 +161,18 @@ func TestCensorshipHonestCoordinators(t *testing.T) {
 		return res
 	}
 	a, b := submit(0, 0), submit(1, 0)
-	submit(0, 0) // second on a's transaction: stays queued, then stale
+	a2 := submit(0, 0) // second on a's transaction: left out of round 0, stale once a is final
 	c, d := submit(0, 1), submit(2, 0)
 
 	r0 := round(0, a, b)
-	f.c.Coordinator(r0.Coordinator).Claim(&r0)
-	r1 := round(1, d) // c is overdue and forwarded, but batch 0 is in flight
-	f.c.Coordinator(r1.Coordinator).Claim(&r1)
+	r1 := round(1, a2, c) // a and b are overdue and forwarded, but round 0 is executing them
 	for _, r := range []*cluster.RoundResult{&r0, &r1} {
 		if err := f.c.Execute(r); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.sync()
-	r2 := round(2, c)
+	r2 := round(2, d)
 	if err := f.c.Execute(&r2); err != nil || len(r2.Executed) != 1 {
 		t.Fatalf("round 2: %v, executed %d", err, len(r2.Executed))
 	}
@@ -182,13 +180,12 @@ func TestCensorshipHonestCoordinators(t *testing.T) {
 
 // TestCensorshipTiming follows one member's decision on a snapshot that leaves out an overdue
 // request, as what the coordinator could have known changes: the member refuses only when the
-// coordinator had the request, on a free batch, δ_net before the reference block.
+// coordinator had the request, not in flight, δ_net before the reference block.
 func TestCensorshipTiming(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 2, 4)
 	const r = 0
 	m := f.c.Members[phase3.CoordinatorForRound(r, f.c.O.Cfg.N)] // not the coordinator
-	f.submit(0, f.tids[0][0], "omitted")
-	other, _ := f.submit(0, f.tids[0][1], "same batch")
+	omitted, _ := f.submit(0, f.tids[0][0], "omitted")
 	f.elapse(f.c.O.Cfg.TMax.D() + time.Second)
 	f.block()
 	fresh, _ := f.submit(1, f.tids[1][0], "not overdue")
@@ -206,13 +203,13 @@ func TestCensorshipTiming(t *testing.T) {
 	f.block()
 	h = f.c.L.Height()
 	review("forwarded δ_net before the reference block", h, true)
-	m.Claim([]wire.Digest{other.VR.RID})
-	review("batch in flight", h, false)
-	m.Release([]wire.Digest{other.VR.RID})
-	review("batch freed after the reference block", h, false)
+	m.Claim([]wire.Digest{omitted.VR.RID})
+	review("in flight", h, false)
+	m.Release([]wire.Digest{omitted.VR.RID})
+	review("released after the reference block", h, false)
 	f.elapse(f.c.O.Cfg.DeltaNet.D() + time.Second)
 	f.block()
-	review("batch freed δ_net before the reference block", f.c.L.Height(), true)
+	review("released δ_net before the reference block", f.c.L.Height(), true)
 }
 
 // TestOldReferenceHeightRefused: a coordinator cannot escape the overdue rule by proposing at

@@ -28,10 +28,13 @@ import (
 )
 
 // Endpoint is one node: the address it listens on (and others reach it at) and the
-// websocket endpoint of the Besu node it uses.
+// websocket endpoint of the Besu node it uses. CPUs, if set, pins the node's process to those
+// CPUs (a taskset list such as "3" or "0-1"; Linux only), so that nodes sharing a host do not
+// compete for a core (plan §6 E2b, decision D3).
 type Endpoint struct {
 	Listen string `json:"listen"`
 	RPC    string `json:"rpc"`
+	CPUs   string `json:"cpus,omitempty"`
 }
 
 // Topology places the nodes. Every value needs a source, as in the protocol configuration.

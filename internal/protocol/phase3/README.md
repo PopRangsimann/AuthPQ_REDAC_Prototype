@@ -20,8 +20,8 @@ canonically ordered set. Batch membership never replaces a request's own eligibi
    - holds fewer than `min(B_max, o_r)` requests while `o_r` such requests are eligible.
 
    Every member applies it in `Member.Review`, to the requests it forwarded itself. "Before the
-   proposal" is measured from `ts(h_r)`, which the proposal cannot precede, and a request on a
-   batch in flight counts only from when that batch is free again.
+   proposal" is measured from `ts(h_r)`, which the proposal cannot precede, and a request in
+   flight counts only from when its claim ends (released or lapsed).
 4. Batch size, from the arrival-rate estimate `λ̂_r` over window `W_λ` and queue length `q_r`:
    - `m̂_r = min{B_max, max(B_min, ⌈λ̂_r · T_max⌉)}` (`eq:batchtarget`);
    - if `q_r ≥ B_min`: `m_r = min{q_r, m̂_r}` (`eq:batchsize`), raised to at least

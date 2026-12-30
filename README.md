@@ -27,6 +27,10 @@ AUTHPQ_TRANSPORT=tcp CGO_ENABLED=0 go test ./test/attacks/          # members ov
 CGO_ENABLED=0 go test ./test/process/                               # every role its own process
 ```
 
+On a Windows PC, inside WSL2 Ubuntu: `sh deploy/wsl-setup.sh [--live] [--smoke]` installs Go,
+clones the repository, generates the network keys, runs the tests and starts the chain (usage
+at the top of the file).
+
 The whole stack in Docker (builds the image, resets the chain):
 
 ```sh
@@ -125,9 +129,10 @@ AuthPQ_REDAC_Prototype/
     ├── pilot/                  local runs — checking only, never reported
     │   ├── raw/                one CSV per run
     │   └── figures/            Fig2.pdf (E1), Fig3.pdf (E2), Fig4.pdf (E3)
-    └── ec2/                    the results reported in the paper
-        ├── raw/
-        └── figures/
+    ├── ec2/                    the results reported in the paper (full sweep)
+    │   ├── raw/
+    │   └── figures/
+    └── ec2-run1/               first EC2 sweep (sequential rounds), kept for comparison
 ```
 
 ## Build
@@ -135,3 +140,19 @@ AuthPQ_REDAC_Prototype/
 ```sh
 CGO_ENABLED=0 go build ./...
 ```
+
+## Full experiment run on EC2
+
+One command, unattended from start to teardown (needs the AWS CLI configured and Terraform):
+
+```sh
+sh infra/full.sh                 # cluster up, setup, then gate → smoke → E1, E2a, E2b, E3
+tail -f results/ec2/watch.log    # the Mac-side watcher
+sh infra/status.sh               # end of the sweep log on the orchestrator
+```
+
+- **Gate:** every test, plus the live-chain tests against the EC2 chain (`infra/remote/gate.sh`); the log is saved in `results/ec2/tests-*.log`.
+- **Smoke:** AuthPQ-REDAC at 128 req/s must finalize more than 40 req/s; otherwise the session stops.
+- **Teardown:** when the sweep log ends with `FULL ...`, `infra/watch.sh` copies the results to `results/ec2/` and destroys every AWS resource.
+- **Keep the Mac awake and online** (the watcher runs under `caffeinate`, which does not stop a closed lid from sleeping the Mac).
+- **Figures:** `.venv/bin/python -I plots/figures.py e1 results/ec2/raw/E1` (`e2 <E2b> <E3>`, `e3 <E3>`).

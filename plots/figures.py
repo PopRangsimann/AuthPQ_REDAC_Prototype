@@ -2,15 +2,19 @@
 behind each figure next to it. Every number is recomputed from the files the runner wrote
 (run.json, requests.csv, rounds.jsonl, metrics.json, config/*.json); nothing is tuned here.
 
-  python3 -I plots/figures.py e1 results/pilot/raw/pilot-e1
-  python3 -I plots/figures.py e2 results/pilot/raw/pilot-e2a results/pilot/raw/pilot-e2b
-  python3 -I plots/figures.py e3 results/pilot/raw/pilot-e3
+One graph per experiment, AuthPQ-REDAC against B-Li, B-Liu and B-Xue:
+  python3 -I plots/figures.py e1 results/ec2/raw/E1
+  python3 -I plots/figures.py e2 results/ec2/raw/E2b results/ec2/raw/E3
+  python3 -I plots/figures.py e3 results/ec2/raw/E3
+The detailed two-panel figures (ablations, p sweep, references) are e1-detail <E1>,
+e2-detail <E2a> <E2b> and e3-detail <E3>; they write the same file names under figures/detail/.
 
 Output goes to results/<env>/figures/ (env = pilot or ec2, from the experiment file), under the
 paper's figure numbers: Fig2 (E1), Fig3 (E2), Fig4 (E3), each as .pdf (for LaTeX), .png
 (preview) and .csv (the table behind it; Fig3a.csv and Fig3b.csv for E2's two panels).
 """
 
+import collections
 import csv
 import json
 import math
@@ -188,8 +192,16 @@ def save(fig, d: Path, name: str):
     print(f"wrote {d / name}.pdf (+ .png preview)")
 
 
+DETAIL = False  # set by main for the e*-detail commands: they write under figures/detail/
+
+
+OUT = None  # set by main: the figures folder next to the raw data given (results/<env>/figures)
+
+
 def out_dir(x):
-    d = Path("results") / x["env"] / "figures"
+    d = OUT if OUT is not None else Path("results") / x["env"] / "figures"
+    if DETAIL:
+        d = d / "detail"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -373,16 +385,42 @@ def e2_rows(runs):
     return rows, short
 
 
+def round_gas(run, rounds, c):
+    """Gas of the given rounds, by component, from the round reports (no window-edge effect):
+    the executor's lock, finalize and expiry gas as reported per round, plus t shares per
+    adaptation at the window's mean gas per share transaction. None for reports written before
+    rounds carried their gas (the caller then divides window counters by ended rounds)."""
+    if not rounds or "lock_gas" not in rounds[0]:
+        return None
+    share_txs = c["txs"].get("submitShare", 0)
+    per_share = c["gas"].get("submitShare", 0) / share_txs if share_txs else 0.0
+    t = run["cfg"]["t"]
+    return dict(lock=sum(q["lock_gas"] + q.get("expire_gas", 0) for q in rounds),
+                shares=sum(q["adaptations"] * t * per_share for q in rounds),
+                finalize=sum(q["finalize_gas"] for q in rounds))
+
+
 def busy_processes(run):
-    """Processes that compute at the same time in the review step: all n members verify the same
-    batch in parallel (the other processes are idle then). With more of them than CPU cores the
-    step measures queueing for a core rather than per-member cost."""
+    """Members that compute at the same time on one CPU set in the review step: all n members
+    verify the same batch in parallel (the other processes are idle then). When the topology
+    pins members to CPUs (EC2), this is the most members sharing one pinned set on one host;
+    otherwise it is every member, all on the runner's host."""
     t = json.loads((run["dir"] / "config" / "topology.json").read_text())
-    return len(t["members"])
+    ms = t["members"]
+    if ms and all(m.get("cpus") for m in ms):
+        sets = collections.Counter((m["listen"].rsplit(":", 1)[0], m["cpus"]) for m in ms)
+        return max(sets.values())
+    return len(ms)
 
 
 def host_cores(run):
-    """CPU cores of the host, from the environment record the runner wrote next to the runs."""
+    """CPU cores available to the processes counted by busy_processes: one pinned set (counted
+    as 1) when members are pinned, else the cores of the runner's host from its environment
+    record."""
+    t = json.loads((run["dir"] / "config" / "topology.json").read_text())
+    ms = t["members"]
+    if ms and all(m.get("cpus") for m in ms):
+        return 1
     envs = sorted(run["dir"].parents[2].glob("env-*.json"))
     return json.loads(envs[-1].read_text())["num_cpu"] if envs else float("nan")
 
@@ -460,7 +498,7 @@ def e2(exp_a: Path, exp_b: Path):
         b.legend(loc="upper left", fontsize=FONT_PT - 2)
     notes = []
     if any(r["procs"] > r["cores"] for r in rows_b):
-        notes.append("hollow: n > CPU cores of this host, so members queue for a core")
+        notes.append("hollow: more members than CPU cores (or pinned CPU sets), so members queue for a core")
     caveat(fig, xa, ra + rb, *notes)
     d = out_dir(xa)
     save(fig, d, fig_name("authorization"))
@@ -518,6 +556,7 @@ def e3(exp: Path):
             # end inside the window (gas is spent at execution, at the end of a round).
             ended = sum(q["executed"] for q in window_rounds(r, "end"))
             c = counters(r)
+            rg = round_gas(r, wr, c)
             nb, s = r["wl"]["n_batches"], r["wl"]["skew"]
             per.append(dict(
                 adapt_per_k=1000 * sum(q["adaptations"] for q in wr) / executed,
@@ -527,10 +566,12 @@ def e3(exp: Path):
                 omega_over_m=(statistics.fmean(q["adaptations"] / q["executed"] for q in wr)
                               if r["cfg"]["transitions"] == "per_batch" else float("nan")),
                 deferred=sum(q["deferred"] for q in wr),
-                gas_per=sum(c["gas"].values()) / ended if ended else float("nan"),
-                gas_lock=c["gas"].get("lock", 0) / ended if ended else float("nan"),
-                gas_shares=c["gas"].get("submitShare", 0) / ended if ended else float("nan"),
-                gas_finalize=c["gas"].get("finalize", 0) / ended if ended else float("nan"),
+                **(dict(gas_per=sum(rg.values()) / executed, gas_lock=rg["lock"] / executed,
+                        gas_shares=rg["shares"] / executed, gas_finalize=rg["finalize"] / executed) if rg else dict(
+                    gas_per=sum(c["gas"].values()) / ended if ended else float("nan"),
+                    gas_lock=c["gas"].get("lock", 0) / ended if ended else float("nan"),
+                    gas_shares=c["gas"].get("submitShare", 0) / ended if ended else float("nan"),
+                    gas_finalize=c["gas"].get("finalize", 0) / ended if ended else float("nan"))),
                 txs_per=sum(c["txs"].values()) / ended if ended else float("nan"),
                 calldata_per=sum(c["calldata"].values()) / ended if ended else float("nan"),
                 merkle_per=c["ops"]["merkle_node_hash"] / ended if ended else float("nan"),
@@ -587,11 +628,161 @@ def e3(exp: Path):
     write_table(d / f"{fig_name('coalescing')}.csv", rows, cols)
 
 
+
+# --- One graph per experiment: AuthPQ-REDAC against the three compared schemes ------------------
+# Each experiment is reported as a single graph with one line per scheme (ours and the three
+# compared papers), measuring the whole system rather than its parts. The ablations, the p
+# sweep and the analytic references stay in the detailed figures (e1-detail, e2-detail,
+# e3-detail) and in the tables.
+
+COMPARED = ("authpq", "b-li", "b-liu", "b-xue")
+SINGLE_HEIGHT_IN = 2.3  # one panel, one column: room for a two-row legend above the axes
+
+
+def single_axes():
+    fig, ax = plt.subplots(figsize=(COLUMN_IN, SINGLE_HEIGHT_IN), layout="constrained")
+    return fig, ax
+
+
+def single_legend(fig, ax):
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncol=legend_cols(labels))
+
+
+def e1_single(exp: Path):
+    """E1 as one graph: completed redactions per second against p95 end-to-end latency, one
+    curve per scheme, points in order of offered load."""
+    x, runs = load_runs(exp)
+    rows = []
+    for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
+        if sc not in COMPARED:
+            continue
+        thr, p95, pend = [], [], 0
+        for r in rs:
+            out, lat = requests(r)
+            thr.append(r["summary"]["throughput"])
+            p95.append(percentile(lat, 0.95))
+            pend = max(pend, out.get("pending", 0))
+        row = dict(point=pt, scheme=sc, rate=float(rs[0]["wl"]["rate"]), repeats=len(rs), pending_max=pend)
+        row["thr"], row["thr_ci"] = mean_ci(thr)
+        row["p95"], row["p95_ci"] = mean_ci(p95)
+        rows.append(row)
+    fig, ax = single_axes()
+    for sc in COMPARED:
+        rs = sorted((r for r in rows if r["scheme"] == sc), key=lambda r: r["rate"])
+        if not rs:
+            continue
+        label, color, marker = SCHEMES[sc]
+        xs, ys = [r["thr"] for r in rs], [r["p95"] for r in rs]
+        ax.plot(xs, ys, color=color, marker=marker, label=label, zorder=3)
+        # Vertical intervals only: at overloaded points the completed rate varies widely between
+        # repeats, and horizontal bars would cover the other curves (the table keeps thr_ci).
+        ax.errorbar(xs, ys, yerr=[0 if math.isnan(r["p95_ci"]) else r["p95_ci"] for r in rs],
+                    fmt="none", ecolor=color, elinewidth=0.6, capsize=1.5, zorder=2)
+        for r in rs:
+            if r["pending_max"] > 0:  # overloaded: requests still pending when the run ended
+                ax.plot([r["thr"]], [r["p95"]], marker=marker, markerfacecolor="white",
+                        markeredgecolor=color, linestyle="none", zorder=4)
+    ax.set(xlabel="Completed redactions (req/s)", ylabel="p95 end-to-end latency (s)", yscale="log")
+    ax.set_xlim(left=0)
+    single_legend(fig, ax)
+    caveat(fig, x, runs, "offered load %s req/s" % ", ".join(f"{v:g}" for v in sorted({r['rate'] for r in rows})),
+           "hollow: overloaded (requests pending)")
+    d = out_dir(x)
+    save(fig, d, fig_name("e2e"))
+    write_table(d / f"{fig_name('e2e')}.csv", rows,
+                ["point", "scheme", "rate", "repeats", "thr", "thr_ci", "p95", "p95_ci", "pending_max"])
+
+
+def e2_single(exp_b: Path, exp_e3: Path):
+    """E2 as one graph: authorization time per request against committee size n at m = 64.
+    B-Xue has a single redactor (t = 1, no committee), so its cost does not depend on n: it is
+    measured once, in E3 at the same workload (s = 0.8, 100 batches, m = 64, 16 req/s), and drawn
+    at every n."""
+    xb, rb = load_runs(exp_b)
+    rows, _ = e2_rows(rb)
+    rows = [r for r in rows if r["scheme"] in COMPARED]
+    x3, r3 = load_runs(exp_e3)
+    base_n = x3["workload"]["n_batches"]
+    xue = []
+    for r in r3:
+        if r["scheme"] == "b-xue" and r["wl"]["n_batches"] == base_n and abs(r["wl"]["skew"] - 0.8) < 1e-9:
+            bq = window_breqs(r)
+            if bq:
+                xue.append(statistics.median(baseline_auth_s(q) for q in bq))
+    ns = sorted({r["n"] for r in rows})
+    if xue:
+        v, ci = mean_ci(xue)
+        for n in ns:
+            rows.append(dict(point="E3", scheme="b-xue", m=rows[0]["m"], n=n, t=1, p=float("nan"),
+                             delta_s=float("nan"), repeats=len(xue), rounds_min=0, per_req_s=v, per_req_ci=ci,
+                             per_batch_s=float("nan"), per_batch_ci=float("nan"), spot_wait_s=float("nan"),
+                             scan_s=float("nan"), queued=float("nan"), procs=0, cores=0))
+    fig, ax = single_axes()
+    for sc in COMPARED:
+        rs = sorted((r for r in rows if r["scheme"] == sc), key=lambda r: r["n"])
+        if rs:
+            errbar(ax, [r["n"] for r in rs], [r["per_req_s"] * 1e3 for r in rs],
+                   [r["per_req_ci"] * 1e3 for r in rs], sc, linestyle="--" if sc == "b-xue" else "-")
+    ax.set(xlabel="Committee size n", ylabel="Authorization per request (ms)")
+    ax.set_ylim(bottom=0)
+    ax.set_xticks(ns)
+    single_legend(fig, ax)
+    caveat(fig, xb, rb, "m = %d" % rows[0]["m"], "B-Xue: single redactor (t = 1), measured in E3, independent of n")
+    d = out_dir(xb)
+    save(fig, d, fig_name("authorization"))
+    write_table(d / f"{fig_name('authorization')}.csv", rows,
+                ["point", "scheme", "m", "n", "t", "repeats", "per_req_s", "per_req_ci"])
+
+
+def e3_single(exp: Path):
+    """E3 as one graph: distributed PQCH adaptations per 1,000 finalized redactions against the
+    target skew s (m = 64, 100 batches)."""
+    x, runs = load_runs(exp)
+    base_n = x["workload"]["n_batches"]
+    rows = []
+    for (pt, sc), rs in sorted(group(runs, lambda r: (r["point"], r["scheme"])).items()):
+        if sc not in COMPARED or rs[0]["wl"]["n_batches"] != base_n:
+            continue
+        per = []
+        for r in rs:
+            if is_baseline(r):
+                ended = len(window_breqs(r, "end"))
+                c = counters(r)
+                if ended:
+                    per.append(1000 * (c["txs"].get("updateBatch", 0) + c["txs"].get("updateTx", 0)) / ended)
+            else:
+                wr = [q for q in window_rounds(r) if q["executed"] > 0]
+                ex = sum(q["executed"] for q in wr)
+                if ex:
+                    per.append(1000 * sum(q["adaptations"] for q in wr) / ex)
+        row = dict(point=pt, scheme=sc, skew=float(rs[0]["wl"]["skew"]), repeats=len(rs))
+        row["adapt_per_k"], row["adapt_per_k_ci"] = mean_ci(per)
+        rows.append(row)
+    fig, ax = single_axes()
+    for sc in COMPARED:
+        rs = sorted((r for r in rows if r["scheme"] == sc), key=lambda r: r["skew"])
+        if rs:
+            errbar(ax, [r["skew"] for r in rs], [r["adapt_per_k"] for r in rs],
+                   [r["adapt_per_k_ci"] for r in rs], sc)
+    ax.set(xlabel="Target skew s (Zipf)", ylabel="PQCH adaptations / 1,000 redactions")
+    ax.set_ylim(0, 1100)
+    single_legend(fig, ax)
+    caveat(fig, x, runs, "m = 64", "B-Li, B-Liu, B-Xue adapt once per redaction (lines coincide at 1,000)")
+    d = out_dir(x)
+    save(fig, d, fig_name("coalescing"))
+    write_table(d / f"{fig_name('coalescing')}.csv", rows, ["point", "scheme", "skew", "repeats", "adapt_per_k", "adapt_per_k_ci"])
+
+
 def main(argv):
     style()
-    cmds = {"e1": (e1, 1), "e2": (e2, 2), "e3": (e3, 1)}
+    cmds = {"e1": (e1_single, 1), "e2": (e2_single, 2), "e3": (e3_single, 1),
+            "e1-detail": (e1, 1), "e2-detail": (e2, 2), "e3-detail": (e3, 1)}
     if len(argv) < 2 or argv[1] not in cmds or len(argv) - 2 != cmds[argv[1]][1]:
         raise SystemExit(__doc__)
+    global DETAIL, OUT
+    DETAIL = argv[1].endswith("-detail")
+    OUT = Path(argv[2]).resolve().parents[1] / "figures"  # results/<env>/raw/<experiment> → results/<env>/figures
     fn, _ = cmds[argv[1]]
     fn(*[Path(p) for p in argv[2:]])
 

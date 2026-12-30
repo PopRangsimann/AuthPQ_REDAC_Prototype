@@ -22,11 +22,15 @@ var (
 	ErrAttestation = errors.New("phase3: VPS attestation invalid")
 	ErrAVC         = errors.New("phase3: AVC does not recompute")
 	ErrStale       = errors.New("phase3: target leaf changed (freshness gate)")
-	ErrEpoch       = errors.New("phase3: epoch is not current")
-	ErrRevoked     = errors.New("phase3: requester revoked")
-	ErrSnapshot    = errors.New("phase3: malformed snapshot")
-	ErrReference   = errors.New("phase3: reference height h_r is out of date")
-	ErrUnheld      = errors.New("phase3: proposed request not held by this member")
+	// ErrAhead: the request was validated against a later batch version than this member's
+	// view at h (its ledger replica is behind the VPS's). It is not stale: it stays queued
+	// until the replica catches up (finding 49).
+	ErrAhead     = errors.New("phase3: request validated against a later state than this view")
+	ErrEpoch     = errors.New("phase3: epoch is not current")
+	ErrRevoked   = errors.New("phase3: requester revoked")
+	ErrSnapshot  = errors.New("phase3: malformed snapshot")
+	ErrReference = errors.New("phase3: reference height h_r is out of date")
+	ErrUnheld    = errors.New("phase3: proposed request not held by this member")
 )
 
 // CheckCandidate is the per-request check every member runs at height h:
@@ -68,6 +72,9 @@ func Fresh(l ledger.Ledger, v wire.Validated, h uint64) error {
 	st, err := l.BatchAt(v.VR.B, h)
 	if err != nil {
 		return err
+	}
+	if v.VR.V > st.V {
+		return ErrAhead
 	}
 	p, _, err := l.Prove(v.VR.B, []int{int(v.VR.Pos)}, h)
 	if err != nil {
@@ -122,9 +129,11 @@ func ProposeSnapshot(l ledger.Ledger, vpsPK sig.PublicKey, e, r, h uint64, pendi
 	var ok []wire.Validated
 	var bad []wire.Digest
 	for _, v := range pending {
-		if CheckCandidate(l, vpsPK, v, h) == nil {
+		switch err := CheckCandidate(l, vpsPK, v, h); {
+		case err == nil:
 			ok = append(ok, v)
-		} else {
+		case errors.Is(err, ErrAhead): // not yet visible here: neither proposed nor sent back
+		default:
 			bad = append(bad, v.VR.RID)
 		}
 	}
@@ -141,7 +150,7 @@ func ProposeSnapshot(l ledger.Ledger, vpsPK sig.PublicKey, e, r, h uint64, pendi
 // later one has existed for more than T_max. Otherwise a coordinator could pick an old h_r at
 // which a request it censors was not yet overdue. The age is that of height h_r + 1, not of h_r:
 // on an idle ledger the latest height may be old and still be the right one. The paper sets no
-// bound; T_max is the user's decision of 2026-12-30 (plan §9.1, finding 49).
+// bound; T_max is the user's decision of 2026-12-30 (plan §9.1, finding 55).
 func CheckReference(l ledger.Ledger, h uint64, now time.Time, cfg config.Protocol) error {
 	if h < l.Height() && now.Sub(l.BlockTime(h+1)) > cfg.TMax.D() {
 		return ErrReference

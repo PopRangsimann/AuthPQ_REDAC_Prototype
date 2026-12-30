@@ -1,0 +1,12 @@
+=== 2026-12-29T12:10:50Z gate
+PASS
+ok  	authpq-redac/test/process	450.880s
+=== gate passed 2026-12-29T12:34:48Z
+=== 2026-12-29T12:34:48Z smoke
+=== 2026-12-29T12:34:50Z config/experiments/ec2_smoke.json attempt 1
+12:35:12 [1/1] p00/authpq/r00 (seed 1)
+12:39:05   1272/3851 finalized, 30.6/s, p50 55.66s, p95 1m7.479s; chain: 30 blocks, 0 late (max interval 1s)
+=== 2026-12-29T12:39:06Z config/experiments/ec2_smoke.json exit 0
+=== 2026-12-29T12:39:06Z ALL DONE (0 experiments failed)
+smoke throughput 30.566666666666666 req/s (gate > 40)
+=== 2026-12-29T12:39:06Z FULL FAILED smoke

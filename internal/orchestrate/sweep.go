@@ -35,8 +35,19 @@ type Sweep struct {
 	Reset      []string // command that starts a fresh chain (empty genesis), run before every run
 	ChainLogs  []string // optional command printing the validators' logs; saved as logs/chain.log
 	Log        io.Writer
+	// Remote, if set, runs the nodes of other hosts there (decision D3); nil runs every node
+	// on this host.
+	Remote *Remote
+	// HostsReady, if set, is a command that exits 0 once every host can take a run (on EC2:
+	// reachable, set up, and holding the current network files). After a failed run the sweep
+	// waits for it, up to HostWait: a lost host then fails the run it was in, not every run
+	// left (finding 52).
+	HostsReady []string
+	HostWait   time.Duration
 
-	startup, stopWait time.Duration // from the topology
+	startup, stopWait time.Duration   // from the topology
+	hostPoll          time.Duration   // between HostsReady checks
+	staged            map[string]bool // remote hosts that hold this sweep's programs
 	readyBlocks       int
 	period            time.Duration // from the network file
 }
@@ -110,8 +121,16 @@ func (s Sweep) Run(ctx context.Context) error {
 		return errors.New("orchestrate: no chain reset command")
 	}
 	s.startup, s.stopWait, s.readyBlocks = topo.StartTimeout.D(), topo.StopTimeout.D(), topo.ReadyBlocks
+	if s.hostPoll == 0 {
+		s.hostPoll = hostPollPeriod
+	}
 	if s.period, err = BlockPeriod(s.Network); err != nil {
 		return err
+	}
+	if s.Remote != nil { // remote hosts receive files at the paths given here
+		if err := absPaths(&s.Results, &s.Params, &s.Root); err != nil {
+			return err
+		}
 	}
 	dir := filepath.Join(s.Results, x.Env, "raw", x.Name)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
@@ -124,6 +143,18 @@ func (s Sweep) Run(ctx context.Context) error {
 	defer os.RemoveAll(bin)
 	if err := Build(s.Root, bin); err != nil {
 		return err
+	}
+	if s.Remote != nil {
+		// The programs are copied to a host before its first run (stageCluster): hosts that no
+		// run of this sweep uses need not be running.
+		s.staged = map[string]bool{}
+		defer func() {
+			var hosts []string
+			for h := range s.staged {
+				hosts = append(hosts, h)
+			}
+			_ = s.Remote.removeAll(hosts, bin)
+		}()
 	}
 	tasks := Plan(x)
 	if err := writeJSON(filepath.Join(dir, "plan.json"), tasks); err != nil {
@@ -161,6 +192,9 @@ func (s Sweep) Run(ctx context.Context) error {
 		if rec.Err != "" {
 			s.logf("  FAILED: %s", firstLineOf(rec.Err))
 			failed = append(failed, t.Dir())
+			if err := s.afterFailure(ctx); err != nil {
+				return fmt.Errorf("orchestrate: %w; %d runs failed: %s", err, len(failed), strings.Join(failed, ", "))
+			}
 			continue
 		}
 		sum := rec.Summary
@@ -173,6 +207,51 @@ func (s Sweep) Run(ctx context.Context) error {
 	}
 	return nil
 }
+
+// afterFailure prepares the run after a failed one. A failed run is how a lost host shows (a
+// reclaimed spot host, replaced at the same address without this sweep's programs): the sweep
+// waits until the hosts are ready, then copies the programs to every host again before the
+// next run (stageCluster), since it cannot tell a replaced host from the one it staged.
+func (s Sweep) afterFailure(ctx context.Context) error {
+	if len(s.HostsReady) > 0 {
+		if err := s.waitHostsReady(ctx); err != nil {
+			return err
+		}
+	}
+	clear(s.staged)
+	return nil
+}
+
+// waitHostsReady runs the HostsReady command until it succeeds or HostWait has passed.
+func (s Sweep) waitHostsReady(ctx context.Context) error {
+	deadline := time.Now().Add(s.HostWait)
+	for waited := false; ; waited = true {
+		cmd := exec.CommandContext(ctx, s.HostsReady[0], s.HostsReady[1:]...)
+		cmd.Dir = s.Root
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			if waited {
+				s.logf("  hosts ready")
+			}
+			return nil
+		}
+		if !waited {
+			s.logf("  waiting for the hosts: %s", firstLineOf(strings.TrimSpace(string(out))))
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("hosts not ready after %v: %w\n%s", s.HostWait, err, out)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(s.hostPoll):
+		}
+	}
+}
+
+// hostPollPeriod is the time between HostsReady checks. Source: a replaced host takes
+// ≈ 10-20 min (infra/remote/sweep.sh, HOST_WAIT); each check is one SSH command per host.
+const hostPollPeriod = 15 * time.Second
 
 // maxClockGap is the largest difference between the wall-clock and monotonic elapsed times of
 // a valid run. Source: clock discipline slews at most 500 ppm (ntpd's limit; macOS timed and
@@ -268,6 +347,9 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 		return sum, err
 	}
 	defer os.RemoveAll(tmp)
+	if s.Remote != nil { // the run's keys and payload stores on the other hosts too
+		defer func() { _ = s.Remote.removeAll(s.Remote.Hosts(tp), tmp) }()
+	}
 	keys, data := filepath.Join(tmp, "keys"), filepath.Join(tmp, "data")
 	if err := os.MkdirAll(data, dirPerm); err != nil {
 		return sum, err
@@ -277,7 +359,7 @@ func (s Sweep) execute(ctx context.Context, x config.Experiment, topo deploy.Top
 		return sum, err
 	}
 	c, err := StartCluster(ClusterSpec{Bin: bin, Config: cfgPath, Params: s.Params, Topology: topoPath,
-		Policies: polPath, Keys: keys, Data: data, Startup: s.startup}, s.stopWait)
+		Policies: polPath, Keys: keys, Data: data, Startup: s.startup, Remote: s.Remote, Staged: s.staged}, s.stopWait)
 	if err != nil { // keep every log, so a failed setup (a stalled write, a program that exited) can be diagnosed
 		var logErr error
 		if c != nil {

@@ -36,13 +36,18 @@ def run_row(rd: Path):
     window = (parse_time(s["window_end"]) - parse_time(s["window_start"])).total_seconds()
 
     lat, outcomes = [], {}
+    # Latency starts where the harness starts it (internal/harness Run.origin), as in
+    # plots/figures.py: the scheduled time in the open loop, the send time under the in-flight
+    # bound, which holds requests back.
+    wl = json.loads((rd / "config" / "workload.json").read_text())
+    origin = "sent_ns" if wl.get("outstanding_batches", 0) > 0 else "scheduled_ns"
     with open(rd / "requests.csv") as f:
         for r in csv.DictReader(f):
             if r["in_window"] != "true":
                 continue
             outcomes[r["outcome"]] = outcomes.get(r["outcome"], 0) + 1
             if r["outcome"] == "finalized":
-                lat.append((int(r["finalized_ns"]) - int(r["scheduled_ns"])) / NS)
+                lat.append((int(r["finalized_ns"]) - int(r[origin])) / NS)
 
     rounds = [json.loads(l)["report"] for l in (rd / "rounds.jsonl").read_text().splitlines() if l]
     ws, we = parse_time(s["window_start"]), parse_time(s["window_end"])
@@ -50,7 +55,9 @@ def run_row(rd: Path):
         rounds = [r for r in rounds if ws <= parse_time(r["start"]) < we]
     ms = [r["m"] for r in rounds]
     exe = [r["execute_ns"] / NS for r in rounds]
-    auth = [(r["review_ns"] + r["bac_ns"]) / NS for r in rounds]
+    # Authorization from the eligible snapshot to the BAC (plots/figures.py compute_s): proposal,
+    # review with spot checks, BAC; the Δ_S wait and the queue scan are excluded.
+    auth = [(r.get("propose_ns", 0) + r["review_ns"] + r["bac_ns"]) / NS for r in rounds]
     errs = sum(1 for r in rounds if r.get("error"))
     chain = rec.get("chain") or {}
     row.update(

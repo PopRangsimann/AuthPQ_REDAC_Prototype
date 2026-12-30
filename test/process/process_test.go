@@ -23,10 +23,10 @@ import (
 
 const (
 	besuEnv    = "AUTHPQ_BESU_RPC"
+	topoEnv    = "AUTHPQ_TOPOLOGY" // optional: another topology with every process on this host (EC2 gate)
 	root       = "../.."
 	cfgFile    = root + "/config/protocol/functional.json"
 	paramsFile = root + "/params/pqch_params.json"
-	topoFile   = root + "/config/topology/local.json"
 	polFile    = root + "/config/policies/functional.json"
 
 	// Functional test values, not measurements.
@@ -35,6 +35,16 @@ const (
 	runTimeout = 3 * time.Minute // all redactions finalized
 	poll       = 100 * time.Millisecond
 )
+
+// topoFile is the topology of the test programs: config/topology/local.json, or the file
+// named by AUTHPQ_TOPOLOGY (infra/remote/gate.sh points the same local processes at the EC2
+// validators).
+var topoFile = func() string {
+	if f := os.Getenv(topoEnv); f != "" {
+		return f
+	}
+	return root + "/config/topology/local.json"
+}()
 
 // deployment is the running programs of one test.
 type deployment struct {

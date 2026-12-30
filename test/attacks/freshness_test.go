@@ -78,6 +78,33 @@ func TestConflictingRequestsAndStaleAtPhase3(t *testing.T) {
 	}
 }
 
+// TestRequestAheadOfReplicaStaysQueued: a member whose replica is behind the VPS's sees a
+// request validated after a finalization it has not seen yet. The request is not stale: it
+// is neither proposed nor sent back, and it is proposed once the replica has caught up
+// (finding 49: dropping it lost the request, since no later finalization made the requester
+// resubmit it).
+func TestRequestAheadOfReplicaStaysQueued(t *testing.T) {
+	f := newFixture(t, testCfg(4, 3, 0), 1, 4)
+	f.submit(0, f.tids[0][0], "first")
+	before := f.c.L.Height()
+	if res, err := f.c.Round(); err != nil || len(res.Executed) != 1 {
+		t.Fatalf("round 1: %v %v", err, res.Executed)
+	}
+	f.clk.Advance(time.Millisecond)
+	next, _ := f.submit(1, f.tids[0][0], "second, validated after the first was finalized")
+	pending := []wire.Validated{next}
+	_, ok, bad := phase3.ProposeSnapshot(f.c.L, f.c.VPS.PK, next.VR.E, 2, before, pending, 1)
+	if len(ok) != 0 || len(bad) != 0 {
+		t.Fatalf("request ahead of the view at height %d: eligible %d, sent back %d; want neither", before, len(ok), len(bad))
+	}
+	if err := phase3.CheckCandidate(f.c.L, f.c.VPS.PK, next, before); !errors.Is(err, phase3.ErrAhead) {
+		t.Fatalf("CheckCandidate at the old height: %v, want ErrAhead", err)
+	}
+	if _, ok, bad := phase3.ProposeSnapshot(f.c.L, f.c.VPS.PK, next.VR.E, 2, f.c.L.Height(), pending, 1); len(ok) != 1 || len(bad) != 0 {
+		t.Fatalf("at the current height: eligible %d, sent back %d; want 1, 0", len(ok), len(bad))
+	}
+}
+
 func TestStaleAtPhase4OtherLeavesStillExecute(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 1, 8)
 	a, _ := f.submit(0, f.tids[0][0], "A on X")
@@ -155,7 +182,10 @@ func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	if _, err := f.c.Members[0].L.Lock(tr.B, tr.V, tr.CT, tr.MRNew, "second executor"); !errors.Is(err, ledger.ErrLocked) {
 		t.Fatalf("second lock on a locked batch: %v", err)
 	}
-	// A round whose batch is locked by someone else defers its requests.
+	// A round whose batch is locked by someone else does not execute on top of that lock. On a
+	// ledger it cannot wait on (in memory) it defers its requests at once; on a chain it waits
+	// up to the lock timeout, and since this lock is abandoned (fewer than t shares) it
+	// expires it and executes, as Phase 4 Step 4 allows after the timeout.
 	for _, m := range f.c.Members {
 		m.Forget([]wire.Digest{tr.Tuples[0].RID})
 	}
@@ -164,7 +194,13 @@ func TestConcurrentTransitionsLockAndRebase(t *testing.T) {
 	if err := f.c.Execute(&res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Deferred) != 1 || len(res.Executed) != 0 {
+	switch {
+	case len(res.Deferred) == 1 && len(res.Executed) == 0:
+	case len(res.Executed) == 1 && len(res.Deferred) == 0:
+		if st, _, _ := f.c.L.Batch(tr.B); st.V != tr.V+1 {
+			t.Fatalf("executed after the abandoned lock, but batch version %d, want %d", st.V, tr.V+1)
+		}
+	default:
 		t.Fatalf("locked batch: deferred %v executed %v", res.Deferred, res.Executed)
 	}
 
@@ -262,9 +298,10 @@ func TestOldPayloadDeletedEverywhere(t *testing.T) {
 }
 
 // TestAbandonedLockReleased: an executor locks a batch and fails before recording t shares.
-// Before the lock timeout the batch's requests are deferred; after it, the next round's
-// executor releases the lock (expire, Phase 4 Step 4) and finalizes the requests, and a round
-// in which one batch fails still reports the batches that were finalized.
+// Before the lock timeout the batch's requests stay claimed by its round (in flight) and are
+// not proposed again; after it, the claim lapses, the next round's executor releases the lock
+// (expire, Phase 4 Step 4) and finalizes the requests, and a round in which one batch fails
+// still reports the batches that were finalized.
 func TestAbandonedLockReleased(t *testing.T) {
 	f := newFixture(t, testCfg(4, 3, 0), 2, 8)
 	_, tr, x := lockedTransition(t, f, 0) // batch 0 locked; its executor then "fails"
@@ -273,8 +310,13 @@ func TestAbandonedLockReleased(t *testing.T) {
 	if err := f.c.Execute(&res); err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Deferred) != 1 || len(res.Executed) != 1 {
+	if len(res.Executed) != 1 || res.Executed[0] == x[0].VR.RID {
 		t.Fatalf("before the timeout: deferred %v executed %v", res.Deferred, res.Executed)
+	}
+	for _, it := range res.Out.Snapshot.Items {
+		if it.RID == x[0].VR.RID {
+			t.Fatal("a request claimed by a round still in flight was proposed again")
+		}
 	}
 	f.elapse(f.c.O.Cfg.LockTimeout.D())
 	res = f.authorize()

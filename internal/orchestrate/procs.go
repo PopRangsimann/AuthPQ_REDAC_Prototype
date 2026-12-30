@@ -47,6 +47,9 @@ type Proc struct {
 	done chan error
 	err  error // the exit status, once known
 	exit bool
+	// term asks the program to stop (SIGTERM); kill ends it. Local programs are signalled
+	// directly, remote ones through their host (Remote.Start).
+	term, kill func() error
 }
 
 type syncBuf struct {
@@ -59,7 +62,18 @@ func (s *syncBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(
 
 // Start starts bin with args.
 func Start(bin, name string, args ...string) (*Proc, error) {
-	p := &Proc{Name: name, cmd: exec.Command(bin, args...), out: &syncBuf{}, done: make(chan error, 1)}
+	p, err := start(exec.Command(bin, args...), name)
+	if err != nil {
+		return nil, err
+	}
+	p.term = func() error { return p.cmd.Process.Signal(syscall.SIGTERM) }
+	p.kill = func() error { return p.cmd.Process.Kill() }
+	return p, nil
+}
+
+// start starts cmd, keeping its output; the caller sets term and kill.
+func start(cmd *exec.Cmd, name string) (*Proc, error) {
+	p := &Proc{Name: name, cmd: cmd, out: &syncBuf{}, done: make(chan error, 1)}
 	p.cmd.Stdout, p.cmd.Stderr = p.out, p.out
 	if err := p.cmd.Start(); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -95,7 +109,7 @@ func (p *Proc) Stop(timeout time.Duration) error {
 		}
 		return nil
 	}
-	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	_ = p.term()
 	select {
 	case err := <-p.done:
 		p.exit, p.err = true, err
@@ -104,7 +118,7 @@ func (p *Proc) Stop(timeout time.Duration) error {
 		}
 		return nil
 	case <-time.After(timeout):
-		_ = p.cmd.Process.Kill()
+		_ = p.kill()
 		p.exit, p.err = true, <-p.done
 		return fmt.Errorf("%s did not stop within %v", p.Name, timeout)
 	}

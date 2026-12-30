@@ -1,0 +1,27 @@
+#!/bin/sh
+# First boot of every host (Amazon Linux 2023, arm64). Role: ${role}.
+set -eu
+# Safety net: the instance shuts down, and so terminates, after max_hours even if nobody runs
+# infra/down.sh.
+shutdown -h +${max_minutes} "authpq-redac: max_hours reached" || true
+dnf install -y docker tar rsync tmux util-linux git python3
+systemctl enable --now docker
+usermod -aG docker ec2-user
+# chrony with the Amazon Time Sync Service is the AL2023 default; per-phase timestamps from
+# several hosts rely on it (plan §5). infra/setup.sh records chronyc tracking per host.
+systemctl enable --now chronyd
+# The orchestrator opens one SSH connection per node it starts on this host, up to 16 at once;
+# sshd's default MaxStartups (10:30:100) resets connections past 10 pending ones.
+echo "MaxStartups 200:30:400" > /etc/ssh/sshd_config.d/90-authpq.conf
+systemctl reload sshd
+%{ if role == "validator" ~}
+docker pull hyperledger/besu:25.6.0
+%{ endif ~}
+%{ if role == "orchestrator" ~}
+# Go for the runner (it builds the node programs) and the same version as development.
+curl -fsSL https://go.dev/dl/go1.27.1.linux-arm64.tar.gz | tar -xz -C /usr/local
+ln -sf /usr/local/go/bin/go /usr/local/bin/go
+ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt
+docker pull hyperledger/besu:25.6.0
+%{ endif ~}
+touch /var/lib/authpq-ready
