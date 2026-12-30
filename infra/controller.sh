@@ -21,6 +21,22 @@ save() {
 }
 say "commit $(git rev-parse HEAD)"
 save || { say "cannot write to $DEST; nothing started"; exit 1; }
+# An earlier session keeps its names (key pair, placement group) until its teardown ends, which
+# also means its results were copied: wait for that. A failed lookup counts as "still there".
+gone() {
+  i=$(aws ec2 describe-instances --filters Name=tag:Project,Values=authpq-redac \
+    Name=instance-state-name,Values=pending,running,shutting-down,stopping,stopped \
+    --query 'Reservations[].Instances[].InstanceId' --output text) || return 1
+  k=$(aws ec2 describe-key-pairs --filters Name=key-name,Values=authpq-redac --query 'KeyPairs[].KeyName' --output text) || return 1
+  g=$(aws ec2 describe-placement-groups --filters Name=group-name,Values=authpq-redac Name=state,Values=pending,available,deleting \
+    --query 'PlacementGroups[].GroupName' --output text) || return 1
+  [ -z "$i$k$g" ]
+}
+until gone 2>> "$LOG"; do
+  say "waiting for the earlier session's teardown: ${i:-no hosts} ${k:-} ${g:-}"
+  save
+  sleep "$PERIOD_S"
+done
 sh infra/full.sh >> "$LOG" 2>&1 &
 full=$!
 while kill -0 "$full" 2>/dev/null; do sleep "$PERIOD_S"; save; done

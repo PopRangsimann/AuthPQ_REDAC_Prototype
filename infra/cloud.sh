@@ -37,8 +37,9 @@ start) ;;
 *) die "usage: sh infra/cloud.sh start|status" ;;
 esac
 
-old="$(live $NAME)$(live authpq-redac)"
-[ -z "$old" ] || die "instances of a session already exist: $old"
+old=$(live $NAME)
+[ -z "$old" ] || die "a controller already exists: $old"
+[ -z "$(live authpq-redac)" ] || echo "an earlier session still runs; the controller waits until it is torn down"
 COMMIT=$(git ls-remote "$REPO_URL" "refs/heads/$BRANCH" | cut -f1)
 [ -n "$COMMIT" ] || die "no branch $BRANCH on GitHub"
 
