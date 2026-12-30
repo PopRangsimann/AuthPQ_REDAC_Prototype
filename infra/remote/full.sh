@@ -12,7 +12,7 @@
 # Usage (repository root): sh infra/remote/full.sh
 set -u
 . infra/remote/hosts.sh
-SMOKE_MIN=40 # req/s; Source: above the 34 req/s ceiling of sequential rounds (results/ec2-run1, E1 at 72 offered)
+SMOKE_MIN=25 # req/s; a sanity floor (broken code finalizes ≈ 0), ≈ 3/4 of the 34 req/s ceiling (results/ec2-run1, E1 at 72 offered; finding 51)
 EXPERIMENTS="config/experiments/ec2_e1.json config/experiments/ec2_e2a.json config/experiments/ec2_e2b.json config/experiments/ec2_e3.json"
 mkdir -p results/ec2
 

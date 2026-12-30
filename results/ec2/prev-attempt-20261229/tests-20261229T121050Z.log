@@ -1,0 +1,277 @@
+=== gate 2026-12-29T12:10:50Z commit b429680e8f9daee5003b2d345bf21917ec64bd18
+chain at block 5
+go: downloading github.com/ethereum/go-ethereum v1.17.11
+go: downloading github.com/cloudflare/circl v1.6.5
+go: downloading go.etcd.io/bbolt v1.5.1
+go: downloading github.com/fxamacker/cbor/v2 v2.10.0
+go: downloading github.com/holiman/uint256 v1.3.2
+go: downloading github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1
+go: downloading github.com/deckarep/golang-set/v2 v2.6.0
+go: downloading github.com/fjl/jsonw v0.1.0
+go: downloading github.com/gorilla/websocket v1.4.2
+go: downloading go.opentelemetry.io/otel v1.46.0
+go: downloading go.opentelemetry.io/otel/trace v1.46.0
+go: downloading golang.org/x/sys v0.47.0
+go: downloading github.com/go-logr/logr v1.4.4
+go: downloading go.opentelemetry.io/otel/metric v1.46.0
+go: downloading github.com/fsnotify/fsnotify v1.6.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading golang.org/x/crypto v0.55.0
+go: downloading github.com/crate-crypto/go-eth-kzg v1.5.0
+go: downloading github.com/x448/float16 v0.8.4
+go: downloading github.com/go-logr/stdr v1.2.2
+go: downloading go.opentelemetry.io/auto/sdk v1.2.1
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+go: downloading golang.org/x/sync v0.22.0
+go: downloading github.com/consensys/gnark-crypto v0.18.1
+go: downloading github.com/bits-and-blooms/bitset v1.20.0
+?   	authpq-redac/cmd/calibrate	[no test files]
+?   	authpq-redac/cmd/dealer	[no test files]
+?   	authpq-redac/cmd/loadgen	[no test files]
+?   	authpq-redac/cmd/member	[no test files]
+?   	authpq-redac/cmd/microbench	[no test files]
+?   	authpq-redac/cmd/pilot	[no test files]
+?   	authpq-redac/cmd/runner	[no test files]
+?   	authpq-redac/cmd/sidecar	[no test files]
+?   	authpq-redac/cmd/smoke	[no test files]
+?   	authpq-redac/cmd/vps	[no test files]
+?   	authpq-redac/contracts	[no test files]
+?   	authpq-redac/internal/baseline	[no test files]
+?   	authpq-redac/internal/baselines	[no test files]
+?   	authpq-redac/internal/baselines/bli	[no test files]
+?   	authpq-redac/internal/baselines/bliu	[no test files]
+?   	authpq-redac/internal/baselines/bxue	[no test files]
+?   	authpq-redac/internal/clock	[no test files]
+?   	authpq-redac/internal/cluster	[no test files]
+?   	authpq-redac/internal/cluster/besunet	[no test files]
+ok  	authpq-redac/internal/config	0.025s
+?   	authpq-redac/internal/crypto/field	[no test files]
+ok  	authpq-redac/internal/crypto/hash	0.013s
+ok  	authpq-redac/internal/crypto/merkle	0.043s
+ok  	authpq-redac/internal/crypto/pqch	114.416s
+ok  	authpq-redac/internal/crypto/shamir	0.004s
+ok  	authpq-redac/internal/crypto/sig	0.074s
+?   	authpq-redac/internal/deploy	[no test files]
+?   	authpq-redac/internal/harness	[no test files]
+?   	authpq-redac/internal/ledger	[no test files]
+ok  	authpq-redac/internal/ledger/besu	0.050s
+?   	authpq-redac/internal/ledger/memory	[no test files]
+ok  	authpq-redac/internal/metrics	0.004s
+ok  	authpq-redac/internal/node	0.004s
+ok  	authpq-redac/internal/orchestrate	0.276s
+ok  	authpq-redac/internal/payload	0.005s
+?   	authpq-redac/internal/protocol/phase1	[no test files]
+ok  	authpq-redac/internal/protocol/phase2	0.002s
+?   	authpq-redac/internal/protocol/phase3	[no test files]
+?   	authpq-redac/internal/protocol/phase4	[no test files]
+?   	authpq-redac/internal/protocol/wire	[no test files]
+?   	authpq-redac/internal/roles	[no test files]
+?   	authpq-redac/internal/rpc	[no test files]
+?   	authpq-redac/internal/sidecar	[no test files]
+ok  	authpq-redac/internal/transport	0.012s
+ok  	authpq-redac/internal/workload	0.049s
+ok  	authpq-redac/test/attacks	4.112s
+ok  	authpq-redac/test/lint	0.037s
+ok  	authpq-redac/test/process	0.019s
+=== RUN   TestCodecRoundTrip
+--- PASS: TestCodecRoundTrip (0.01s)
+=== RUN   TestCodecRejectsMalformed
+--- PASS: TestCodecRejectsMalformed (0.02s)
+=== RUN   TestRegistryRules
+    registry_test.go:204: gas registerKey              71962
+    registry_test.go:204: gas lock                    121980
+    registry_test.go:204: gas finalize                956564
+    registry_test.go:204: gas lock (v=1)              124792
+    registry_test.go:204: gas registerPolicy           47460
+    registry_test.go:204: gas submitShare             301378
+    registry_test.go:204: gas share before expiry      60736
+    registry_test.go:204: gas expire                   56588
+    registry_test.go:204: gas lock after expiry       124792
+    registry_test.go:204: gas share after re-lock      60736
+    registry_test.go:204: gas revoke                   46292
+    registry_test.go:204: gas registerEpoch           382220
+    registry_test.go:204: gas registerEpoch (2)       260670
+    registry_test.go:204: gas deploy                 2450793
+    registry_test.go:204: gas anchor                  167902
+--- PASS: TestRegistryRules (15.73s)
+=== RUN   TestResendFillsDroppedNonce
+2026/12/29 12:14:40 besu: receipt of 0x56B9Bdf18421Dfd04e9180A7eA3E27E9deC519B4 nonce 2 late; resent 1 of 2 unmined transactions (nonces 1..2)
+--- PASS: TestResendFillsDroppedNonce (12.04s)
+PASS
+ok  	authpq-redac/internal/ledger/besu	27.810s
+=== RUN   TestAblationNoCoalesce
+--- PASS: TestAblationNoCoalesce (17.55s)
+=== RUN   TestAblationNoBatch
+--- PASS: TestAblationNoBatch (17.00s)
+=== RUN   TestTransitionsRequired
+--- PASS: TestTransitionsRequired (0.00s)
+=== RUN   TestAblationCosts
+    ablations_test.go:119: AuthPQ-REDAC  redactions 8 | rounds (BACs) 1 | transitions 2 | share requests 6 | ledger writes 10 | gas/redaction 677362 | calldata/redaction 24253 B
+    ablations_test.go:119: A-NoBatch     redactions 8 | rounds (BACs) 8 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702574 | calldata/redaction 96692 B
+    ablations_test.go:119: A-NoCoalesce  redactions 8 | rounds (BACs) 1 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702611 | calldata/redaction 96692 B
+--- PASS: TestAblationCosts (66.02s)
+=== RUN   TestBaselinesRedact
+=== RUN   TestBaselinesRedact/b-li
+=== RUN   TestBaselinesRedact/b-liu
+=== RUN   TestBaselinesRedact/b-xue
+--- PASS: TestBaselinesRedact (31.01s)
+    --- PASS: TestBaselinesRedact/b-li (10.99s)
+    --- PASS: TestBaselinesRedact/b-liu (10.02s)
+    --- PASS: TestBaselinesRedact/b-xue (10.00s)
+=== RUN   TestBaselineUpdateChecks
+=== RUN   TestBaselineUpdateChecks/b-li
+=== RUN   TestBaselineUpdateChecks/b-liu
+--- PASS: TestBaselineUpdateChecks (16.96s)
+    --- PASS: TestBaselineUpdateChecks/b-li (7.97s)
+    --- PASS: TestBaselineUpdateChecks/b-liu (8.99s)
+=== RUN   TestBaselineEntryChecks
+=== RUN   TestBaselineEntryChecks/b-li
+=== RUN   TestBaselineEntryChecks/b-liu
+=== RUN   TestBaselineEntryChecks/b-xue
+--- PASS: TestBaselineEntryChecks (24.00s)
+    --- PASS: TestBaselineEntryChecks/b-li (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-liu (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-xue (8.00s)
+=== RUN   TestClaim1_SetChangedAfterBAC
+--- PASS: TestClaim1_SetChangedAfterBAC (8.02s)
+=== RUN   TestClaim1_FewerThanTApprovals
+--- PASS: TestClaim1_FewerThanTApprovals (7.99s)
+=== RUN   TestClaim1_ForgedAttestation
+--- PASS: TestClaim1_ForgedAttestation (7.99s)
+=== RUN   TestClaim1_SpotCheckExcludesAndReproposes
+--- PASS: TestClaim1_SpotCheckExcludesAndReproposes (11.00s)
+=== RUN   TestClaim1_ApproveBeforeDeltaS
+--- PASS: TestClaim1_ApproveBeforeDeltaS (8.00s)
+=== RUN   TestSpotCheckStatistics
+    claim1_test.go:226: blocked 265/400 = 0.662; bound 1−(1−p)^{n_h} = 0.657 (n_h = 3), σ = 0.024
+--- PASS: TestSpotCheckStatistics (8.73s)
+=== RUN   TestClaim2_BACReusedForAnotherSet
+--- PASS: TestClaim2_BACReusedForAnotherSet (7.26s)
+=== RUN   TestClaim2_TamperedTransition
+--- PASS: TestClaim2_TamperedTransition (13.01s)
+=== RUN   TestClaim3_FewerThanTShares
+--- PASS: TestClaim3_FewerThanTShares (10.98s)
+=== RUN   TestClaim3_ForgedOrUnsignedShare
+--- PASS: TestClaim3_ForgedOrUnsignedShare (40.00s)
+=== RUN   TestClaim3_ShareFromPreviousEpoch
+--- PASS: TestClaim3_ShareFromPreviousEpoch (15.02s)
+=== RUN   TestEligibilityScanCost
+    eligibility_bench_test.go:28: 640 held, 640 eligible, 0 not: 51.999857ms total, 81.249µs per request
+--- PASS: TestEligibilityScanCost (17.73s)
+=== RUN   TestEndToEnd
+    endtoend_test.go:107: anchor          txs   2  gas/tx   1528464  calldata/tx   58244 B
+    endtoend_test.go:107: finalize        txs   3  gas/tx   1639612  calldata/tx   64494 B
+    endtoend_test.go:107: lock            txs   3  gas/tx    123665  calldata/tx     132 B
+    endtoend_test.go:107: registerEpoch   txs   1  gas/tx    477404  calldata/tx    8612 B
+    endtoend_test.go:107: registerKey     txs   4  gas/tx     95320  calldata/tx    2116 B
+    endtoend_test.go:107: registerPolicy  txs   1  gas/tx     47964  calldata/tx     164 B
+    endtoend_test.go:107: submitShare     txs   9  gas/tx    313885  calldata/tx   10724 B
+--- PASS: TestEndToEnd (14.27s)
+=== RUN   TestReplayAndWindow
+--- PASS: TestReplayAndWindow (8.00s)
+=== RUN   TestPolicyDeniesRequester
+--- PASS: TestPolicyDeniesRequester (7.99s)
+=== RUN   TestConflictingRequestsAndStaleAtPhase3
+--- PASS: TestConflictingRequestsAndStaleAtPhase3 (11.01s)
+=== RUN   TestRequestAheadOfReplicaStaysQueued
+--- PASS: TestRequestAheadOfReplicaStaysQueued (11.00s)
+=== RUN   TestStaleAtPhase4OtherLeavesStillExecute
+--- PASS: TestStaleAtPhase4OtherLeavesStillExecute (13.99s)
+=== RUN   TestRevokedRequester
+--- PASS: TestRevokedRequester (17.98s)
+=== RUN   TestCensoringCoordinator
+--- PASS: TestCensoringCoordinator (0.00s)
+=== RUN   TestStagedPayloadMissingOrMismatched
+--- PASS: TestStagedPayloadMissingOrMismatched (16.02s)
+=== RUN   TestConcurrentTransitionsLockAndRebase
+--- PASS: TestConcurrentTransitionsLockAndRebase (87.00s)
+=== RUN   TestLockExpiry
+--- PASS: TestLockExpiry (84.98s)
+=== RUN   TestOldPayloadDeletedEverywhere
+--- PASS: TestOldPayloadDeletedEverywhere (11.02s)
+=== RUN   TestAbandonedLockReleased
+--- PASS: TestAbandonedLockReleased (46.99s)
+=== RUN   TestSendBackKeepsFinalizedPayload
+--- PASS: TestSendBackKeepsFinalizedPayload (11.00s)
+=== RUN   TestMemberCatchesUpBeforeContributing
+    freshness_test.go:440: in-memory only: wraps the members' ledger to simulate a lagging replica
+--- SKIP: TestMemberCatchesUpBeforeContributing (0.00s)
+=== RUN   TestFinalizeSurvivesNodeBehind
+    freshness_test.go:487: in-memory only: wraps the members' ledger to simulate a node that is behind
+--- SKIP: TestFinalizeSurvivesNodeBehind (0.00s)
+=== RUN   TestOverlappingRounds
+--- PASS: TestOverlappingRounds (15.02s)
+=== RUN   TestRoundSurvivesDroppedConnection
+2026/12/29 12:26:15 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:15 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:15 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:15 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:15 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:17 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/29 12:26:17 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/29 12:26:17 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/29 12:26:17 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/29 12:26:17 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:17 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:17 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/29 12:26:17 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:17 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/29 12:26:17 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+--- PASS: TestRoundSurvivesDroppedConnection (12.00s)
+=== RUN   TestSharesStopAtT
+--- PASS: TestSharesStopAtT (12.00s)
+=== RUN   TestFaultyMemberReplaced
+--- PASS: TestFaultyMemberReplaced (46.98s)
+PASS
+ok  	authpq-redac/test/attacks	755.553s
+=== RUN   TestHarnessRun
+    harness_test.go:37: summary: {Scheduled:25 Finalized:25 Refused:0 Resubmitted:10 Throughput:1.1666666666666667 LatencyP50:8.724582239s LatencyP95:18.548843972s LatencyP99:19.20283781s SendLagP99:1.050376ms SendLagMax:1.050376ms SetupDuration:654.197257ms WindowStart:2026-12-29 12:27:27.079121759 +0000 UTC WindowEnd:2026-12-29 12:27:39.079121759 +0000 UTC}
+--- PASS: TestHarnessRun (38.74s)
+=== RUN   TestHarnessBound
+    harness_test.go:95: summary: {Scheduled:48 Finalized:48 Refused:0 Resubmitted:33 Throughput:4 LatencyP50:9.987750494s LatencyP95:33.954915186s LatencyP99:40.945039023s SendLagP99:0s SendLagMax:0s SetupDuration:467.530302ms WindowStart:2026-12-29 12:28:05.087835533 +0000 UTC WindowEnd:2026-12-29 12:28:17.087835533 +0000 UTC}
+    harness_test.go:157: peak in flight 64 (bound 64), 112 sent
+--- PASS: TestHarnessBound (54.99s)
+=== RUN   TestSeparateProcesses
+    process_test.go:110: all 4 redactions finalized 9.99s after the last submission
+    process_test.go:147: member-1: {"kind":"round","start":"2026-12-29T12:28:59.02873503Z","end":"2026-12-29T12:29:03.031618636Z","round":0,"coordinator":1,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":128131,"queued":1,"propose_ns":17499,"review_ns":712464,"bac_ns":1341915,"spot_wait_ns":1000576996,"execute_ns":2999838912,"lock_ns":983141062,"shares_ns":1017259386,"finalize_ns":998850861,"lock_gas":122724,"finalize_gas":1637557,"expire_gas":0}
+    process_test.go:147: member-2: {"kind":"round","start":"2026-12-29T12:29:00.031757713Z","end":"2026-12-29T12:29:06.047150848Z","round":1,"coordinator":2,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":300730,"queued":3,"propose_ns":17771,"review_ns":751633,"bac_ns":1174512,"spot_wait_ns":1000795748,"execute_ns":5012038581,"lock_ns":2978990707,"shares_ns":1018566093,"finalize_ns":1013940500,"lock_gas":125536,"finalize_gas":1635729,"expire_gas":0}
+    process_test.go:147: member-3: {"kind":"round","start":"2026-12-29T12:29:03.031836345Z","end":"2026-12-29T12:29:09.030839988Z","round":2,"coordinator":3,"m":2,"executed":2,"rejected":0,"deferred":0,"dropped":0,"batches":2,"adaptations":2,"eligibility_ns":206030,"queued":2,"propose_ns":33321,"review_ns":2991171,"bac_ns":1028382,"spot_wait_ns":1000972138,"execute_ns":4993424123,"lock_ns":3000823332,"shares_ns":1030930628,"finalize_ns":996095286,"lock_gas":248260,"finalize_gas":3273174,"expire_gas":0}
+    process_test.go:175: metrics agree: 12 PartAdapt, 12 submitShare txs, 4 Combine for 4 adaptations
+--- PASS: TestSeparateProcesses (18.21s)
+=== RUN   TestWaitsForSetupBlock
+    process_test.go:207: opened 2.37601342s after asking, at block 1093 (setup block 1093)
+--- PASS: TestWaitsForSetupBlock (7.77s)
+=== RUN   TestSweep
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 6 late; resent 0 of 1 unmined transactions (nonces 6..6)
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 7 late; resent 0 of 2 unmined transactions (nonces 6..7)
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 8 late; resent 0 of 3 unmined transactions (nonces 6..8)
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 9 late; resent 0 of 4 unmined transactions (nonces 6..9)
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 10 late; resent 0 of 5 unmined transactions (nonces 6..10)
+2026/12/29 12:30:17 besu: receipt of 0xE664dFe4dAf27A2418228Ea05C25E83529D980bD nonce 11 late; resent 0 of 6 unmined transactions (nonces 6..11)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 6 late; resent 0 of 1 unmined transactions (nonces 6..6)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 7 late; resent 0 of 2 unmined transactions (nonces 6..7)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 8 late; resent 0 of 3 unmined transactions (nonces 6..8)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 9 late; resent 0 of 4 unmined transactions (nonces 6..9)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 10 late; resent 0 of 5 unmined transactions (nonces 6..10)
+2026/12/29 12:31:15 besu: receipt of 0x1eE5E3A6A659dBdb2f4218de81Bdbe097aD664d9 nonce 11 late; resent 0 of 6 unmined transactions (nonces 6..11)
+    sweep_test.go:52: 12:29:39 [1/2] p00/a-nocoalesce/r00 (seed 1)
+        12:30:37   7/7 finalized, 0.333/s, p50 7.597s, p95 9.9s; chain: 6 blocks, 0 late (max interval 1s)
+        12:30:37 [2/2] p00/authpq/r00 (seed 1)
+        12:31:34   7/7 finalized, 0.5/s, p50 6.443s, p95 8.753s; chain: 6 blocks, 0 late (max interval 1s)
+        
+--- PASS: TestSweep (159.28s)
+=== RUN   TestSweepBaselines
+    sweep_test.go:136: 12:32:18 [1/3] p00/b-xue/r00 (seed 1)
+        12:33:04   5/5 finalized, 0.833/s, p50 820ms, p95 996ms; chain: 6 blocks, 0 late (max interval 1s)
+        12:33:04 [2/3] p00/b-liu/r00 (seed 1)
+        12:34:02   5/5 finalized, 1/s, p50 811ms, p95 997ms; chain: 6 blocks, 0 late (max interval 1s)
+        12:34:02 [3/3] p00/b-li/r00 (seed 1)
+        12:34:48   5/5 finalized, 0.833/s, p50 872ms, p95 1.039s; chain: 6 blocks, 0 late (max interval 1s)
+        
+    sweep_test.go:177: p00/b-xue/r00: 5 of 5 finalized, 15 reports
+    sweep_test.go:177: p00/b-liu/r00: 5 of 5 finalized, 15 reports
+    sweep_test.go:177: p00/b-li/r00: 5 of 5 finalized, 11 reports
+--- PASS: TestSweepBaselines (171.88s)
+PASS
+ok  	authpq-redac/test/process	450.880s
+=== gate passed 2026-12-29T12:34:48Z

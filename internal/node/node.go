@@ -290,14 +290,15 @@ type rounds struct {
 	executing map[uint64]time.Time // rounds authorized and not yet reported done, by start
 }
 
-// maxExecuting bounds the rounds executing at once: the next round may be authorized while
-// this many execute, and executes alongside them. Without a bound, an overloaded committee
-// ran n rounds of B_max requests at once, and their lock, share and finalize transactions
-// (≈ 7 per touched batch) outran the chain until every write timed out and nothing was
-// finalized (finding 50, local smoke run of 2026-12-29). Two keeps the overlap that matters,
-// Phase 3 of round r + 1 during Phase 4 of round r (finding 47).
-// Source: finding 50 (local smoke run of 2026-12-29).
-const maxExecuting = 2
+// maxExecuting bounds the rounds executing at once: the next round is authorized only while
+// fewer execute. One: rounds execute one after another, as in the first EC2 run. At
+// saturation a round of B_max requests touches most batches (≈ 80 of 100), and transitions
+// on one batch are serial (lock, shares, finalize ≈ 7 s), so a second executing round only
+// waits for the first and loses ≈ 13 % of its requests to the freshness gate: the EC2 smoke
+// run of 2026-12-29 reached 30.6 req/s with two, the first run 34 req/s with one (finding
+// 51). Unbounded, n rounds flooded the chain and nothing was finalized (finding 50).
+// Source: findings 50 and 51 (EC2 smoke run of 2026-12-29, results/ec2-run1 E1).
+const maxExecuting = 1
 
 // execWrites is the number of chain writes after the lock that a round's execution waits for
 // on one batch: its shares, then the finalize.
@@ -496,10 +497,8 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 			continue
 		}
 		// Authorization of round r is over (BAC formed and its requests claimed, or failed and
-		// re-proposed by the next coordinator): round r + 1 may start while this member
-		// executes round r. Distinct batches execute in parallel, and transitions on one batch
-		// are ordered by its lock and version (Phase 4 Step 4). At most maxExecuting rounds
-		// execute at once.
+		// re-proposed by the next coordinator). Round r + 1's coordinator starts it once fewer
+		// than maxExecuting rounds execute: with one, after this round's done announcement.
 		advance(r + 1)
 		before := l.Stats()
 		if err == nil {

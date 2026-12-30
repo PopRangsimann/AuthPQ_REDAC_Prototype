@@ -1145,6 +1145,18 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     default heap the kernel killed nodes under load in the 3.8 GB Docker VM.
     `config/experiments/pilot_smoke.json` is the local functional smoke run.
 
+51. **Rounds execute one at a time again (user decision 2026-12-30, option A).** The third EC2
+    session (2026-12-29, `b429680`) passed the whole gate on the EC2 chain, then the smoke
+    run (128 req/s offered) finalized 30.6 req/s, below the 40 req/s check, and the session
+    stopped (≈ $2; three attempts ≈ $7). Cause: at saturation a round of B_max = 256
+    requests touches ≈ 80 of the 100 batches, and transitions on one batch are serial (lock
+    7–9 s waiting for the previous round, shares 3.5 s, finalize 3 s), so the ceiling is
+    ≈ B_max / 7 s ≈ 35 req/s whatever the overlap; a second executing round only waits, and
+    ≈ 13 % of its requests failed the freshness gate (resubmitted). The overlap of finding 47
+    rested on a wrong premise. `maxExecuting` = 1 (the first run's behaviour, 34 req/s); the
+    smoke check is a sanity floor of 25 req/s. Raising the ceiling would need a larger B_max
+    (option B, not taken).
+
 ---
 
 ## 10. Decisions needed

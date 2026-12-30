@@ -1,0 +1,2054 @@
+{
+  "end": {
+    "nodes": {
+      "member-1": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13547224000,
+        "CPUSys": 825565000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 70,
+          "merkle_node_hash": 346183,
+          "mldsa_sign": 420,
+          "mldsa_verify": 10945,
+          "pqch_combine": 82,
+          "pqch_hash": 164,
+          "pqch_partadapt": 410,
+          "pqch_verifyshare": 2811,
+          "rebase": 70,
+          "replica_apply_ns": 7066450382,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 11119785254,
+          "replica_lag_ns": 45657939763,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 545968,
+          "spot_check": 207,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 8,
+            "BytesSent": 80,
+            "BytesRecv": 208
+          },
+          "member.approve": {
+            "Calls": 8,
+            "BytesSent": 26648,
+            "BytesRecv": 480
+          },
+          "member.claim": {
+            "Calls": 8,
+            "BytesSent": 80,
+            "BytesRecv": 62341
+          },
+          "member.contribute": {
+            "Calls": 328,
+            "BytesSent": 3535,
+            "BytesRecv": 320422394
+          },
+          "member.done": {
+            "Calls": 6,
+            "BytesSent": 64,
+            "BytesRecv": 142
+          },
+          "member.forget": {
+            "Calls": 16,
+            "BytesSent": 168,
+            "BytesRecv": 94400
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 8,
+            "BytesSent": 464,
+            "BytesRecv": 6306021
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1106,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 10,
+            "BytesSent": 100,
+            "BytesRecv": 46861
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 82,
+            "Gas": 147892178,
+            "Calldata": 5840424
+          },
+          "lock": {
+            "Txs": 82,
+            "Gas": 10291884,
+            "Calldata": 10824
+          },
+          "submitShare": {
+            "Txs": 410,
+            "Gas": 128690078,
+            "Calldata": 4396840
+          }
+        }
+      },
+      "member-2": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13608196000,
+        "CPUSys": 1187225000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 126,
+          "merkle_node_hash": 358474,
+          "mldsa_sign": 448,
+          "mldsa_verify": 11727,
+          "pqch_combine": 72,
+          "pqch_hash": 144,
+          "pqch_partadapt": 438,
+          "pqch_verifyshare": 2811,
+          "rebase": 134,
+          "replica_apply_ns": 7133219840,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 8614688468,
+          "replica_lag_ns": 42709823259,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 567284,
+          "spot_check": 208,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 8,
+            "BytesSent": 80,
+            "BytesRecv": 208
+          },
+          "member.approve": {
+            "Calls": 8,
+            "BytesSent": 26648,
+            "BytesRecv": 480
+          },
+          "member.claim": {
+            "Calls": 8,
+            "BytesSent": 80,
+            "BytesRecv": 61183
+          },
+          "member.contribute": {
+            "Calls": 331,
+            "BytesSent": 3575,
+            "BytesRecv": 322399666
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 18,
+            "BytesSent": 188,
+            "BytesRecv": 100811
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 8,
+            "BytesSent": 464,
+            "BytesRecv": 6188696
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1099,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 11,
+            "BytesSent": 110,
+            "BytesRecv": 43114
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 45,
+            "Gas": 81070799,
+            "Calldata": 3199028
+          },
+          "lock": {
+            "Txs": 107,
+            "Gas": 13362964,
+            "Calldata": 14124
+          },
+          "submitShare": {
+            "Txs": 403,
+            "Gas": 126498655,
+            "Calldata": 4321772
+          }
+        }
+      },
+      "member-3": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13956565000,
+        "CPUSys": 826244000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 462,
+          "merkle_node_hash": 407000,
+          "mldsa_sign": 466,
+          "mldsa_verify": 13170,
+          "pqch_combine": 80,
+          "pqch_hash": 160,
+          "pqch_partadapt": 456,
+          "pqch_verifyshare": 2811,
+          "rebase": 407,
+          "replica_apply_ns": 7171808697,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 8798181032,
+          "replica_lag_ns": 41262293738,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 643810,
+          "spot_check": 209,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 8,
+            "BytesSent": 81,
+            "BytesRecv": 209
+          },
+          "member.approve": {
+            "Calls": 8,
+            "BytesSent": 26649,
+            "BytesRecv": 481
+          },
+          "member.claim": {
+            "Calls": 8,
+            "BytesSent": 81,
+            "BytesRecv": 53669
+          },
+          "member.contribute": {
+            "Calls": 326,
+            "BytesSent": 3519,
+            "BytesRecv": 296726836
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 17,
+            "BytesSent": 178,
+            "BytesRecv": 79906
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 8,
+            "BytesSent": 465,
+            "BytesRecv": 5425932
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1107,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 10,
+            "BytesSent": 100,
+            "BytesRecv": 30030
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 80,
+            "Gas": 144449981,
+            "Calldata": 5700128
+          },
+          "lock": {
+            "Txs": 95,
+            "Gas": 11766500,
+            "Calldata": 12540
+          },
+          "submitShare": {
+            "Txs": 406,
+            "Gas": 127438966,
+            "Calldata": 4353944
+          }
+        }
+      },
+      "member-4": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13383099000,
+        "CPUSys": 1015546000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 68,
+          "merkle_node_hash": 335902,
+          "mldsa_sign": 460,
+          "mldsa_verify": 8144,
+          "pqch_combine": 79,
+          "pqch_hash": 158,
+          "pqch_partadapt": 450,
+          "pqch_verifyshare": 2811,
+          "rebase": 68,
+          "replica_apply_ns": 7128320844,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 8092657725,
+          "replica_lag_ns": 39627442888,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 514019,
+          "spot_check": 205,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 236
+          },
+          "member.approve": {
+            "Calls": 9,
+            "BytesSent": 29981,
+            "BytesRecv": 542
+          },
+          "member.claim": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 62402
+          },
+          "member.contribute": {
+            "Calls": 321,
+            "BytesSent": 3464,
+            "BytesRecv": 291849506
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 18,
+            "BytesSent": 188,
+            "BytesRecv": 99451
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 9,
+            "BytesSent": 524,
+            "BytesRecv": 6309523
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1109,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 11,
+            "BytesSent": 110,
+            "BytesRecv": 46990
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 79,
+            "Gas": 142456480,
+            "Calldata": 5624636
+          },
+          "lock": {
+            "Txs": 79,
+            "Gas": 9887108,
+            "Calldata": 10428
+          },
+          "submitShare": {
+            "Txs": 400,
+            "Gas": 125548108,
+            "Calldata": 4289600
+          }
+        }
+      },
+      "member-5": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13447801000,
+        "CPUSys": 817771000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 198,
+          "merkle_node_hash": 347046,
+          "mldsa_sign": 450,
+          "mldsa_verify": 9139,
+          "pqch_combine": 77,
+          "pqch_hash": 154,
+          "pqch_partadapt": 440,
+          "pqch_verifyshare": 2811,
+          "rebase": 198,
+          "replica_apply_ns": 7247204309,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 10744265883,
+          "replica_lag_ns": 45017065026,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 535474,
+          "spot_check": 198,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 236
+          },
+          "member.approve": {
+            "Calls": 9,
+            "BytesSent": 29981,
+            "BytesRecv": 542
+          },
+          "member.claim": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 62402
+          },
+          "member.contribute": {
+            "Calls": 313,
+            "BytesSent": 3375,
+            "BytesRecv": 284036957
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 17,
+            "BytesSent": 178,
+            "BytesRecv": 89494
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 9,
+            "BytesSent": 524,
+            "BytesRecv": 6309549
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1110,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 10,
+            "BytesSent": 100,
+            "BytesRecv": 37407
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 77,
+            "Gas": 138866830,
+            "Calldata": 5483988
+          },
+          "lock": {
+            "Txs": 77,
+            "Gas": 9655624,
+            "Calldata": 10164
+          },
+          "submitShare": {
+            "Txs": 390,
+            "Gas": 122419194,
+            "Calldata": 4182360
+          }
+        }
+      },
+      "member-6": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13449236000,
+        "CPUSys": 871246000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 49,
+          "merkle_node_hash": 342268,
+          "mldsa_sign": 453,
+          "mldsa_verify": 9598,
+          "pqch_combine": 85,
+          "pqch_hash": 170,
+          "pqch_partadapt": 443,
+          "pqch_verifyshare": 2811,
+          "rebase": 49,
+          "replica_apply_ns": 6963334582,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 7930270512,
+          "replica_lag_ns": 40220926257,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 531671,
+          "spot_check": 219,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 236
+          },
+          "member.approve": {
+            "Calls": 9,
+            "BytesSent": 29981,
+            "BytesRecv": 542
+          },
+          "member.claim": {
+            "Calls": 9,
+            "BytesSent": 92,
+            "BytesRecv": 62402
+          },
+          "member.contribute": {
+            "Calls": 309,
+            "BytesSent": 3325,
+            "BytesRecv": 281082505
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 17,
+            "BytesSent": 178,
+            "BytesRecv": 93643
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 9,
+            "BytesSent": 524,
+            "BytesRecv": 6309554
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1034,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 10,
+            "BytesSent": 100,
+            "BytesRecv": 41726
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 85,
+            "Gas": 153256733,
+            "Calldata": 6051636
+          },
+          "lock": {
+            "Txs": 85,
+            "Gas": 10668444,
+            "Calldata": 11220
+          },
+          "submitShare": {
+            "Txs": 394,
+            "Gas": 123669814,
+            "Calldata": 4225256
+          }
+        }
+      },
+      "member-7": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 13482501000,
+        "CPUSys": 873039000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 45,
+          "merkle_node_hash": 351374,
+          "mldsa_sign": 433,
+          "mldsa_verify": 10704,
+          "pqch_combine": 87,
+          "pqch_hash": 174,
+          "pqch_partadapt": 423,
+          "pqch_verifyshare": 2811,
+          "rebase": 45,
+          "replica_apply_ns": 6967762681,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 7494829012,
+          "replica_lag_ns": 38711562777,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 551748,
+          "spot_check": 229,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 9,
+            "BytesSent": 91,
+            "BytesRecv": 235
+          },
+          "member.approve": {
+            "Calls": 9,
+            "BytesSent": 29980,
+            "BytesRecv": 541
+          },
+          "member.claim": {
+            "Calls": 9,
+            "BytesSent": 91,
+            "BytesRecv": 62401
+          },
+          "member.contribute": {
+            "Calls": 321,
+            "BytesSent": 3458,
+            "BytesRecv": 313591226
+          },
+          "member.done": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 165
+          },
+          "member.forget": {
+            "Calls": 17,
+            "BytesSent": 178,
+            "BytesRecv": 91569
+          },
+          "member.receive": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 114126849
+          },
+          "member.review": {
+            "Calls": 9,
+            "BytesSent": 523,
+            "BytesRecv": 6309549
+          },
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 1034,
+            "BytesRecv": 24
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 10,
+            "BytesSent": 100,
+            "BytesRecv": 44956
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 87,
+            "Gas": 156834196,
+            "Calldata": 6193852
+          },
+          "lock": {
+            "Txs": 87,
+            "Gas": 10919600,
+            "Calldata": 11484
+          },
+          "submitShare": {
+            "Txs": 408,
+            "Gas": 128068752,
+            "Calldata": 4375392
+          }
+        }
+      },
+      "sidecar-1": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 10225739000,
+        "CPUSys": 467974000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 67046,
+          "mldsa_sign": 0,
+          "mldsa_verify": 5621,
+          "pqch_combine": 0,
+          "pqch_hash": 562,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 2811,
+          "rebase": 0,
+          "replica_apply_ns": 6956585147,
+          "replica_blocks": 76,
+          "replica_catchups": 65,
+          "replica_fetch_ns": 7748267830,
+          "replica_lag_ns": 39747060906,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 99586,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 652,
+            "BytesRecv": 24
+          },
+          "sidecar.attest_finalize": {
+            "Calls": 562,
+            "BytesSent": 43675,
+            "BytesRecv": 39598559
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 12,
+            "BytesSent": 120,
+            "BytesRecv": 48514
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-2": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 10146741000,
+        "CPUSys": 431136000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 67046,
+          "mldsa_sign": 0,
+          "mldsa_verify": 5621,
+          "pqch_combine": 0,
+          "pqch_hash": 562,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 2811,
+          "rebase": 0,
+          "replica_apply_ns": 6880616082,
+          "replica_blocks": 76,
+          "replica_catchups": 65,
+          "replica_fetch_ns": 5461082634,
+          "replica_lag_ns": 36731752988,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 99586,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 652,
+            "BytesRecv": 24
+          },
+          "sidecar.attest_finalize": {
+            "Calls": 562,
+            "BytesSent": 43675,
+            "BytesRecv": 39598559
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 12,
+            "BytesSent": 120,
+            "BytesRecv": 48514
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-3": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 10033213000,
+        "CPUSys": 428855000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 67046,
+          "mldsa_sign": 0,
+          "mldsa_verify": 5621,
+          "pqch_combine": 0,
+          "pqch_hash": 562,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 2811,
+          "rebase": 0,
+          "replica_apply_ns": 6843486170,
+          "replica_blocks": 76,
+          "replica_catchups": 64,
+          "replica_fetch_ns": 5480707375,
+          "replica_lag_ns": 35283101851,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 99586,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 652,
+            "BytesRecv": 24
+          },
+          "sidecar.attest_finalize": {
+            "Calls": 562,
+            "BytesSent": 43675,
+            "BytesRecv": 39598559
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 12,
+            "BytesSent": 120,
+            "BytesRecv": 48514
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-4": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 10087099000,
+        "CPUSys": 490832000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 67046,
+          "mldsa_sign": 0,
+          "mldsa_verify": 5621,
+          "pqch_combine": 0,
+          "pqch_hash": 562,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 2811,
+          "rebase": 0,
+          "replica_apply_ns": 6892710534,
+          "replica_blocks": 76,
+          "replica_catchups": 64,
+          "replica_fetch_ns": 5436896876,
+          "replica_lag_ns": 35693352113,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 99586,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 652,
+            "BytesRecv": 24
+          },
+          "sidecar.attest_finalize": {
+            "Calls": 562,
+            "BytesSent": 43675,
+            "BytesRecv": 39598559
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 8274,
+            "BytesSent": 99010,
+            "BytesRecv": 3036280
+          },
+          "store.unstage": {
+            "Calls": 12,
+            "BytesSent": 120,
+            "BytesRecv": 48514
+          }
+        },
+        "Ledger": null
+      },
+      "vps": {
+        "At": "2026-12-29T12:37:03Z",
+        "CPUUser": 16154485000,
+        "CPUSys": 1842360000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 108998,
+          "mldsa_sign": 8274,
+          "mldsa_verify": 19359,
+          "pqch_combine": 0,
+          "pqch_hash": 0,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 2811,
+          "rebase": 0,
+          "replica_apply_ns": 6840994515,
+          "replica_blocks": 76,
+          "replica_catchups": 63,
+          "replica_fetch_ns": 8756816016,
+          "replica_lag_ns": 40976723017,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 298760,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "node.metrics": {
+            "Calls": 1,
+            "BytesSent": 505,
+            "BytesRecv": 24
+          },
+          "vps.submit": {
+            "Calls": 8274,
+            "BytesSent": 114135123,
+            "BytesRecv": 59250479
+          }
+        },
+        "Ledger": {}
+      }
+    }
+  },
+  "start": {
+    "nodes": {
+      "member-1": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 4379612000,
+        "CPUSys": 224073000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 95619,
+          "mldsa_sign": 108,
+          "mldsa_verify": 2941,
+          "pqch_combine": 1,
+          "pqch_hash": 2,
+          "pqch_partadapt": 103,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2675821480,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 4668984685,
+          "replica_lag_ns": 16354938028,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 153895,
+          "spot_check": 106,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 104
+          },
+          "member.approve": {
+            "Calls": 4,
+            "BytesSent": 13324,
+            "BytesRecv": 240
+          },
+          "member.claim": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 27413
+          },
+          "member.contribute": {
+            "Calls": 101,
+            "BytesSent": 1074,
+            "BytesRecv": 98665994
+          },
+          "member.done": {
+            "Calls": 3,
+            "BytesSent": 31,
+            "BytesRecv": 70
+          },
+          "member.forget": {
+            "Calls": 7,
+            "BytesSent": 72,
+            "BytesRecv": 34879
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 3655246
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 1,
+            "Gas": 1800478,
+            "Calldata": 71012
+          },
+          "lock": {
+            "Txs": 1,
+            "Gas": 122736,
+            "Calldata": 132
+          },
+          "submitShare": {
+            "Txs": 102,
+            "Gas": 32015922,
+            "Calldata": 1093848
+          }
+        }
+      },
+      "member-2": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 4014857000,
+        "CPUSys": 342118000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 54025,
+          "mldsa_sign": 54,
+          "mldsa_verify": 2684,
+          "pqch_combine": 25,
+          "pqch_hash": 50,
+          "pqch_partadapt": 49,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2734976574,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 3512312749,
+          "replica_lag_ns": 15131986138,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 92030,
+          "spot_check": 99,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 104
+          },
+          "member.approve": {
+            "Calls": 4,
+            "BytesSent": 13324,
+            "BytesRecv": 240
+          },
+          "member.claim": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 26255
+          },
+          "member.contribute": {
+            "Calls": 23,
+            "BytesSent": 234,
+            "BytesRecv": 21510351
+          },
+          "member.done": {
+            "Calls": 3,
+            "BytesSent": 30,
+            "BytesRecv": 69
+          },
+          "member.forget": {
+            "Calls": 7,
+            "BytesSent": 70,
+            "BytesRecv": 33719
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 3537897
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 25,
+            "Gas": 45043837,
+            "Calldata": 1776516
+          },
+          "lock": {
+            "Txs": 25,
+            "Gas": 3068316,
+            "Calldata": 3300
+          },
+          "submitShare": {
+            "Txs": 48,
+            "Gas": 15066948,
+            "Calldata": 514752
+          }
+        }
+      },
+      "member-3": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 5233385000,
+        "CPUSys": 376645000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 100975,
+          "mldsa_sign": 111,
+          "mldsa_verify": 3529,
+          "pqch_combine": 80,
+          "pqch_hash": 160,
+          "pqch_partadapt": 106,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2710191956,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 4046879319,
+          "replica_lag_ns": 15528116184,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 163256,
+          "spot_check": 102,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 104
+          },
+          "member.approve": {
+            "Calls": 4,
+            "BytesSent": 13324,
+            "BytesRecv": 240
+          },
+          "member.claim": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 18740
+          },
+          "member.contribute": {
+            "Calls": 26,
+            "BytesSent": 266,
+            "BytesRecv": 3660620
+          },
+          "member.done": {
+            "Calls": 3,
+            "BytesSent": 31,
+            "BytesRecv": 70
+          },
+          "member.forget": {
+            "Calls": 6,
+            "BytesSent": 61,
+            "BytesRecv": 25804
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 2775137
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 3,
+            "BytesSent": 30,
+            "BytesRecv": 17255
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 80,
+            "Gas": 144449981,
+            "Calldata": 5700128
+          },
+          "lock": {
+            "Txs": 80,
+            "Gas": 9883328,
+            "Calldata": 10560
+          },
+          "submitShare": {
+            "Txs": 106,
+            "Gas": 33270646,
+            "Calldata": 1136744
+          }
+        }
+      },
+      "member-4": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 5944376000,
+        "CPUSys": 561753000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 68,
+          "merkle_node_hash": 148668,
+          "mldsa_sign": 190,
+          "mldsa_verify": 3722,
+          "pqch_combine": 79,
+          "pqch_hash": 158,
+          "pqch_partadapt": 185,
+          "pqch_verifyshare": 1035,
+          "rebase": 68,
+          "replica_apply_ns": 2728266451,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 4124827875,
+          "replica_lag_ns": 15668156061,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 232553,
+          "spot_check": 106,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 104
+          },
+          "member.approve": {
+            "Calls": 4,
+            "BytesSent": 13324,
+            "BytesRecv": 240
+          },
+          "member.claim": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 18740
+          },
+          "member.contribute": {
+            "Calls": 106,
+            "BytesSent": 1128,
+            "BytesRecv": 81818252
+          },
+          "member.done": {
+            "Calls": 3,
+            "BytesSent": 32,
+            "BytesRecv": 71
+          },
+          "member.forget": {
+            "Calls": 6,
+            "BytesSent": 62,
+            "BytesRecv": 26179
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 2775131
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 3,
+            "BytesSent": 30,
+            "BytesRecv": 16132
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 79,
+            "Gas": 142456480,
+            "Calldata": 5624636
+          },
+          "lock": {
+            "Txs": 79,
+            "Gas": 9887108,
+            "Calldata": 10428
+          },
+          "submitShare": {
+            "Txs": 185,
+            "Gas": 58066073,
+            "Calldata": 1983940
+          }
+        }
+      },
+      "member-5": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 5638611000,
+        "CPUSys": 318391000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 198,
+          "merkle_node_hash": 176313,
+          "mldsa_sign": 213,
+          "mldsa_verify": 4894,
+          "pqch_combine": 22,
+          "pqch_hash": 44,
+          "pqch_partadapt": 208,
+          "pqch_verifyshare": 1035,
+          "rebase": 198,
+          "replica_apply_ns": 2729697482,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 4990896104,
+          "replica_lag_ns": 17129385359,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 279019,
+          "spot_check": 103,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 104
+          },
+          "member.approve": {
+            "Calls": 4,
+            "BytesSent": 13324,
+            "BytesRecv": 240
+          },
+          "member.claim": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 18740
+          },
+          "member.contribute": {
+            "Calls": 185,
+            "BytesSent": 1978,
+            "BytesRecv": 158994503
+          },
+          "member.done": {
+            "Calls": 4,
+            "BytesSent": 43,
+            "BytesRecv": 95
+          },
+          "member.forget": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 24984
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 2775157
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 3,
+            "BytesSent": 30,
+            "BytesRecv": 7699
+          }
+        },
+        "Ledger": {
+          "finalize": {
+            "Txs": 22,
+            "Gas": 39632912,
+            "Calldata": 1564792
+          },
+          "lock": {
+            "Txs": 23,
+            "Gas": 2876236,
+            "Calldata": 3036
+          },
+          "submitShare": {
+            "Txs": 207,
+            "Gas": 64975467,
+            "Calldata": 2219868
+          }
+        }
+      },
+      "member-6": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 5212074000,
+        "CPUSys": 325754000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 158948,
+          "mldsa_sign": 212,
+          "mldsa_verify": 5279,
+          "pqch_combine": 0,
+          "pqch_hash": 0,
+          "pqch_partadapt": 207,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2683900254,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 3452392650,
+          "replica_lag_ns": 14832930801,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 257988,
+          "spot_check": 110,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 5,
+            "BytesSent": 50,
+            "BytesRecv": 130
+          },
+          "member.approve": {
+            "Calls": 5,
+            "BytesSent": 16655,
+            "BytesRecv": 300
+          },
+          "member.claim": {
+            "Calls": 5,
+            "BytesSent": 50,
+            "BytesRecv": 27472
+          },
+          "member.contribute": {
+            "Calls": 206,
+            "BytesSent": 2192,
+            "BytesRecv": 180463638
+          },
+          "member.done": {
+            "Calls": 4,
+            "BytesSent": 43,
+            "BytesRecv": 95
+          },
+          "member.forget": {
+            "Calls": 7,
+            "BytesSent": 74,
+            "BytesRecv": 29133
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 5,
+            "BytesSent": 290,
+            "BytesRecv": 2775162
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 3,
+            "BytesSent": 30,
+            "BytesRecv": 11882
+          }
+        },
+        "Ledger": {
+          "submitShare": {
+            "Txs": 206,
+            "Gas": 64659902,
+            "Calldata": 2209144
+          }
+        }
+      },
+      "member-7": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 4892731000,
+        "CPUSys": 330184000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 143047,
+          "mldsa_sign": 187,
+          "mldsa_verify": 3371,
+          "pqch_combine": 0,
+          "pqch_hash": 0,
+          "pqch_partadapt": 182,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2695308979,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 3433397268,
+          "replica_lag_ns": 14810377010,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 224319,
+          "spot_check": 122,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "member.advance": {
+            "Calls": 5,
+            "BytesSent": 50,
+            "BytesRecv": 130
+          },
+          "member.approve": {
+            "Calls": 5,
+            "BytesSent": 16655,
+            "BytesRecv": 300
+          },
+          "member.claim": {
+            "Calls": 5,
+            "BytesSent": 50,
+            "BytesRecv": 27472
+          },
+          "member.contribute": {
+            "Calls": 181,
+            "BytesSent": 1936,
+            "BytesRecv": 176823626
+          },
+          "member.done": {
+            "Calls": 4,
+            "BytesSent": 42,
+            "BytesRecv": 94
+          },
+          "member.forget": {
+            "Calls": 8,
+            "BytesSent": 83,
+            "BytesRecv": 34940
+          },
+          "member.receive": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 44125127
+          },
+          "member.review": {
+            "Calls": 6,
+            "BytesSent": 348,
+            "BytesRecv": 3658746
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": {
+          "submitShare": {
+            "Txs": 181,
+            "Gas": 56813221,
+            "Calldata": 1941044
+          }
+        }
+      },
+      "sidecar-1": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 3948494000,
+        "CPUSys": 262584000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 32727,
+          "mldsa_sign": 0,
+          "mldsa_verify": 2070,
+          "pqch_combine": 0,
+          "pqch_hash": 207,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2707989000,
+          "replica_blocks": 46,
+          "replica_catchups": 35,
+          "replica_fetch_ns": 3882666410,
+          "replica_lag_ns": 15922637418,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 52809,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "sidecar.attest_finalize": {
+            "Calls": 207,
+            "BytesSent": 16054,
+            "BytesRecv": 14584160
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-2": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 3985115000,
+        "CPUSys": 179330000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 32727,
+          "mldsa_sign": 0,
+          "mldsa_verify": 2070,
+          "pqch_combine": 0,
+          "pqch_hash": 207,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2673959784,
+          "replica_blocks": 46,
+          "replica_catchups": 35,
+          "replica_fetch_ns": 2822066741,
+          "replica_lag_ns": 14883389432,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 52809,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "sidecar.attest_finalize": {
+            "Calls": 207,
+            "BytesSent": 16054,
+            "BytesRecv": 14584160
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-3": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 3877978000,
+        "CPUSys": 237427000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 32727,
+          "mldsa_sign": 0,
+          "mldsa_verify": 2070,
+          "pqch_combine": 0,
+          "pqch_hash": 207,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2657395975,
+          "replica_blocks": 46,
+          "replica_catchups": 34,
+          "replica_fetch_ns": 2901841218,
+          "replica_lag_ns": 14349949150,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 52809,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "sidecar.attest_finalize": {
+            "Calls": 207,
+            "BytesSent": 16054,
+            "BytesRecv": 14584160
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": null
+      },
+      "sidecar-4": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 3976906000,
+        "CPUSys": 194745000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 32727,
+          "mldsa_sign": 0,
+          "mldsa_verify": 2075,
+          "pqch_combine": 0,
+          "pqch_hash": 207,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 1040,
+          "rebase": 0,
+          "replica_apply_ns": 2692717182,
+          "replica_blocks": 47,
+          "replica_catchups": 35,
+          "replica_fetch_ns": 2960407862,
+          "replica_lag_ns": 14993281758,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 52819,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "sidecar.attest_finalize": {
+            "Calls": 207,
+            "BytesSent": 16054,
+            "BytesRecv": 14584160
+          },
+          "store.put_all": {
+            "Calls": 100,
+            "BytesSent": 1077,
+            "BytesRecv": 2017237
+          },
+          "store.stage": {
+            "Calls": 3199,
+            "BytesSent": 38110,
+            "BytesRecv": 1173755
+          },
+          "store.unstage": {
+            "Calls": 4,
+            "BytesSent": 40,
+            "BytesRecv": 17656
+          }
+        },
+        "Ledger": null
+      },
+      "vps": {
+        "At": "2026-12-29T12:36:33Z",
+        "CPUUser": 6384376000,
+        "CPUSys": 768958000,
+        "Ops": {
+          "apply_retry": 0,
+          "catchup_retry": 0,
+          "finalize_retry": 0,
+          "lock_expire": 0,
+          "lock_stuck": 0,
+          "lock_wait": 0,
+          "merkle_node_hash": 49398,
+          "mldsa_sign": 3199,
+          "mldsa_verify": 7433,
+          "pqch_combine": 0,
+          "pqch_hash": 0,
+          "pqch_partadapt": 0,
+          "pqch_verifyshare": 1035,
+          "rebase": 0,
+          "replica_apply_ns": 2627803367,
+          "replica_blocks": 46,
+          "replica_catchups": 33,
+          "replica_fetch_ns": 4315116311,
+          "replica_lag_ns": 16042527257,
+          "resubscribe": 0,
+          "send_reconnect": 0,
+          "sha3": 130440,
+          "spot_check": 0,
+          "tx_resend": 0,
+          "update_retry": 0
+        },
+        "Served": {
+          "vps.submit": {
+            "Calls": 3199,
+            "BytesSent": 44128326,
+            "BytesRecv": 22908081
+          }
+        },
+        "Ledger": {}
+      }
+    }
+  }
+}

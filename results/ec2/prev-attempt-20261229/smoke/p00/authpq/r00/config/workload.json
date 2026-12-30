@@ -1,0 +1,9 @@
+{
+  "n_batches": 100,
+  "n_tx_per_batch": 64,
+  "payload_bytes": 256,
+  "n_policies": 4,
+  "n_requesters": 16,
+  "skew": 0.8,
+  "rate": 128
+}
