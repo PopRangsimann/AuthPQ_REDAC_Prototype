@@ -147,12 +147,13 @@ One command, unattended from start to teardown (needs the AWS CLI configured and
 
 ```sh
 sh infra/full.sh                 # cluster up, setup, then gate → smoke → E1, E2a, E2b, E3
-tail -f results/ec2/watch.log    # the Mac-side watcher
+tail -f results/ec2/watch.log    # the watcher on this computer
 sh infra/status.sh               # end of the sweep log on the orchestrator
 ```
 
 - **Gate:** every test, plus the live-chain tests against the EC2 chain (`infra/remote/gate.sh`); the log is saved in `results/ec2/tests-*.log`.
 - **Smoke:** AuthPQ-REDAC at 128 req/s must finalize more than 40 req/s; otherwise the session stops.
 - **Teardown:** when the sweep log ends with `FULL ...`, `infra/watch.sh` copies the results to `results/ec2/` and destroys every AWS resource.
-- **Keep the Mac awake and online** (the watcher runs under `caffeinate`, which does not stop a closed lid from sleeping the Mac).
+- **From a Windows PC:** use WSL2 Ubuntu, with the repository cloned inside Linux (not under `/mnt/c`). `sh infra/pc-setup.sh` installs the tools; then sign in with `aws configure`. Keep an Ubuntu window open during the session.
+- **Keep the computer awake and online** (the watcher runs under `infra/awake.sh`, which does not stop a closed lid from sleeping it).
 - **Figures:** `.venv/bin/python -I plots/figures.py e1 results/ec2/raw/E1` (`e2 <E2b> <E3>`, `e3 <E3>`).

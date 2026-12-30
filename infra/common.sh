@@ -1,4 +1,4 @@
-# Sourced by the operator's scripts in infra/ (run from the repository root on the Mac).
+# Sourced by the operator's scripts in infra/ (run from the repository root).
 set -eu
 KEY=infra/.ssh/authpq_ec2
 ADMIN_SSH="ssh -i $KEY -l ec2-user -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=infra/.ssh/known_hosts -o ConnectTimeout=10 -o ServerAliveInterval=15 -o LogLevel=ERROR"

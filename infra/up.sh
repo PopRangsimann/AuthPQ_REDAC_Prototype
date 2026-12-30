@@ -9,6 +9,11 @@ aws sts get-caller-identity >/dev/null
 VARS=infra/cluster.auto.tfvars
 if [ ! -f "$VARS" ]; then
   REGION=${REGION:-ap-southeast-1}
+  # No cluster is recorded here, but one started from another computer may exist: its state is
+  # there, and a second cluster would double the cost.
+  OLD=$(aws ec2 describe-instances --region "$REGION" --filters Name=tag:Project,Values=authpq-redac \
+    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text)
+  [ -z "$OLD" ] || { echo "up: $REGION already has authpq-redac instances ($OLD); tear them down where they were started" >&2; exit 1; }
   TYPES="c7g.2xlarge c7g.xlarge c7g.4xlarge"
   # A zone that offers all three instance types.
   AZ=$(for t in $TYPES; do
