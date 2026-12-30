@@ -120,7 +120,7 @@ func TestClaim1_ForgedAttestation(t *testing.T) {
 	// A coordinator that proposes it anyway is refused by every member that holds the real VR.
 	snap := wire.Snapshot{E: v.VR.E, Round: 0, H: f.c.L.Height(), Items: []wire.VR{forged.VR}}
 	for _, m := range f.c.Members {
-		if _, _, err := m.Review(snap, nil); err == nil {
+		if _, _, err := m.Review(snap); err == nil {
 			t.Fatalf("member %d accepted a snapshot with a forged attestation", m.K)
 		}
 	}
@@ -177,7 +177,7 @@ func TestClaim1_ApproveBeforeDeltaS(t *testing.T) {
 	f.submit(0, f.tids[0][0], "x")
 	m := f.c.Members[0]
 	snap, _, _ := phase3.ProposeSnapshot(f.c.L, f.c.VPS.PK, f.c.L.Epoch().E, 0, f.c.L.Height(), m.Pending(), 1)
-	c, _, err := m.Review(snap, nil)
+	c, _, err := m.Review(snap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestSpotCheckStatistics(t *testing.T) {
 		bad := f.injectUnauthorized(f.tids[0][i])
 		snap := wire.Snapshot{E: bad.VR.E, Round: uint64(i), H: f.c.L.Height(), Items: []wire.VR{bad.VR}}
 		for _, m := range f.c.Members {
-			if _, ev, _ := m.Review(snap, nil); ev != nil {
+			if _, ev, _ := m.Review(snap); ev != nil {
 				blocked++
 				break
 			}

@@ -89,6 +89,7 @@ type fixture struct {
 	tids  [][]string // tids[b][pos]
 	rnd   *rand.ChaCha8
 	stale []string
+	nKeys int // blocks made by block()
 }
 
 // newFixture builds a cluster with nBatches batches of nTx transactions each, one policy that

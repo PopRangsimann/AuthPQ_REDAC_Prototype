@@ -30,7 +30,7 @@ func TestOverlappingRounds(t *testing.T) {
 
 	// A member asked to approve r1's requests again refuses.
 	for _, m := range f.c.Members {
-		if _, _, err := m.Review(r1.Out.Snapshot, nil); !errors.Is(err, roles.ErrInFlight) {
+		if _, _, err := m.Review(r1.Out.Snapshot); !errors.Is(err, roles.ErrInFlight) {
 			t.Fatalf("member %d reviewed a snapshot of in-flight requests: %v", m.K, err)
 		}
 	}

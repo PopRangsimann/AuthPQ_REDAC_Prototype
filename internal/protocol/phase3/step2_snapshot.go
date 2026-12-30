@@ -8,7 +8,9 @@ import (
 	"bytes"
 	"errors"
 	"slices"
+	"time"
 
+	"authpq-redac/internal/config"
 	"authpq-redac/internal/crypto/merkle"
 	"authpq-redac/internal/crypto/sig"
 	"authpq-redac/internal/ledger"
@@ -23,18 +25,16 @@ var (
 	ErrEpoch       = errors.New("phase3: epoch is not current")
 	ErrRevoked     = errors.New("phase3: requester revoked")
 	ErrSnapshot    = errors.New("phase3: malformed snapshot")
+	ErrReference   = errors.New("phase3: reference height h_r is out of date")
+	ErrUnheld      = errors.New("phase3: proposed request not held by this member")
 )
 
 // CheckCandidate is the per-request check every member runs at height h:
 // the attestation (eq:phase3-avc-check), AVC_i recomputed with CP_i from the registry
 // (eq:avc), leaf freshness (eq:freshness-gate), e = e_cur and ID_AU ∉ RL.
 func CheckCandidate(l ledger.Ledger, vpsPK sig.PublicKey, v wire.Validated, h uint64) error {
-	if !phase2.VerifyAttestation(vpsPK, v.VR) {
-		return ErrAttestation
-	}
-	cp, ok := l.PolicyCommit(v.VE.PID, v.VE.PV)
-	if !ok || phase2.AVCOf(v, cp) != v.VR.AVC || v.VR.RID != v.VE.SR.R.RID() {
-		return ErrAVC
+	if err := Authentic(l, vpsPK, v); err != nil {
+		return err
 	}
 	if err := Fresh(l, v, h); err != nil {
 		return err
@@ -44,6 +44,20 @@ func CheckCandidate(l ledger.Ledger, vpsPK sig.PublicKey, v wire.Validated, h ui
 	}
 	if l.RevokedAt(v.VE.SR.R.AU, h) {
 		return ErrRevoked
+	}
+	return nil
+}
+
+// Authentic checks that (VR_i, VE_i) is what the VPS validated: the attestation
+// (eq:phase3-avc-check) and AVC_i recomputed with CP_i from the registry (eq:avc). It makes a
+// request received from another member as good as one received from the VPS.
+func Authentic(l ledger.Ledger, vpsPK sig.PublicKey, v wire.Validated) error {
+	if !phase2.VerifyAttestation(vpsPK, v.VR) {
+		return ErrAttestation
+	}
+	cp, ok := l.PolicyCommit(v.VE.PID, v.VE.PV)
+	if !ok || phase2.AVCOf(v, cp) != v.VR.AVC || v.VR.RID != v.VE.SR.R.RID() {
+		return ErrAVC
 	}
 	return nil
 }
@@ -122,6 +136,19 @@ func ProposeSnapshot(l ledger.Ledger, vpsPK sig.PublicKey, e, r, h uint64, pendi
 	return snap, sel, bad
 }
 
+// CheckReference bounds how old the coordinator's reference height h_r may be when a proposal
+// arrives at time now: h_r is to be the latest finalized height, and a member refuses it once a
+// later one has existed for more than T_max. Otherwise a coordinator could pick an old h_r at
+// which a request it censors was not yet overdue. The age is that of height h_r + 1, not of h_r:
+// on an idle ledger the latest height may be old and still be the right one. The paper sets no
+// bound; T_max is the user's decision of 2026-12-30 (plan §9.1, finding 49).
+func CheckReference(l ledger.Ledger, h uint64, now time.Time, cfg config.Protocol) error {
+	if h < l.Height() && now.Sub(l.BlockTime(h+1)) > cfg.TMax.D() {
+		return ErrReference
+	}
+	return nil
+}
+
 // CheckSnapshot is a member's check of a proposal: it must hold every request (VR_i and VE_i
 // from Phase 2), the snapshot must be ordered by RID with one request per TID, and every
 // request must pass CheckCandidate at h_r.
@@ -139,7 +166,10 @@ func CheckSnapshot(l ledger.Ledger, vpsPK sig.PublicKey, snap wire.Snapshot, hel
 			return nil, ErrSnapshot
 		}
 		v, ok := held(vr.RID)
-		if !ok || !sameVR(v.VR, vr) {
+		if !ok {
+			return nil, ErrUnheld
+		}
+		if !sameVR(v.VR, vr) {
 			return nil, ErrSnapshot
 		}
 		if tid := v.VE.SR.R.TID; tids[tid] {

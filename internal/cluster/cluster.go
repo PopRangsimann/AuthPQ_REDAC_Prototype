@@ -323,10 +323,22 @@ func (c *Cluster) Coordinator(k uint64) *Coordinator {
 		Cfg: c.O.Cfg, Wait: c.O.Wait}
 }
 
-// Authorize runs Phase 3 for the next round, coordinated by C_{(r mod n)+1}.
+// Authorize runs Phase 3 for the next round, coordinated by C_{(r mod n)+1}. Every member
+// first forwards its overdue requests to that coordinator, as the nodes do continuously.
 func (c *Cluster) Authorize() (RoundResult, error) {
 	r := c.nextRound()
+	c.ForwardOverdue(r)
 	return c.Coordinator(phase3.CoordinatorForRound(r, c.O.Cfg.N)).Authorize(r)
+}
+
+// ForwardOverdue makes every member forward its overdue requests to round r's coordinator. A
+// failed call is sent again with the member's next forwarding.
+func (c *Cluster) ForwardOverdue(r uint64) {
+	var wg sync.WaitGroup
+	for _, m := range c.Members {
+		wg.Go(func() { _ = m.ForwardOverdue(r, c.Peers) })
+	}
+	wg.Wait()
 }
 
 // Execute runs Phase 4 for an authorization output, with the round's coordinator as executor.

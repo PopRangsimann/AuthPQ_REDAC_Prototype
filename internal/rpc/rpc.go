@@ -31,12 +31,12 @@ func init() {
 		besu.ErrDiverged, besu.ErrData, pqch.ErrEncoding,
 		merkle.ErrEmpty, merkle.ErrIndex, merkle.ErrProof, merkle.ErrMismatch,
 		payload.ErrMissing, payload.ErrMismatch,
-		roles.ErrNotReviewed, roles.ErrWindow, roles.ErrEvidence,
+		roles.ErrNotReviewed, roles.ErrWindow, roles.ErrEvidence, roles.ErrInFlight,
 		phase2.ErrSignature, phase2.ErrEpoch, phase2.ErrWindow, phase2.ErrReplay, phase2.ErrPayload,
 		phase2.ErrUnknownAU, phase2.ErrState, phase2.ErrContext, phase2.ErrPolicy, phase2.ErrNotPermit,
 		phase2.ErrCredential, phase2.ErrAVC,
 		phase3.ErrCensorship, phase3.ErrAttestation, phase3.ErrAVC, phase3.ErrStale, phase3.ErrEpoch,
-		phase3.ErrRevoked, phase3.ErrSnapshot, phase3.ErrBAC,
+		phase3.ErrRevoked, phase3.ErrSnapshot, phase3.ErrReference, phase3.ErrUnheld, phase3.ErrBAC,
 		phase4.ErrMembership, phase4.ErrUnheld, phase4.ErrStaged, phase4.ErrBinding, phase4.ErrCoalesce,
 		phase4.ErrTransition, phase4.ErrShare, phase4.ErrShares, phase4.ErrFinalize,
 	)
@@ -45,6 +45,8 @@ func init() {
 // Method names.
 const (
 	mReceive    = "member.receive"
+	mOffer      = "member.offer"
+	mSupply     = "member.supply"
 	mReview     = "member.review"
 	mApprove    = "member.approve"
 	mContribute = "member.contribute"
@@ -90,6 +92,8 @@ type contributeReq struct {
 func ServeMember(s *transport.Server, m *roles.Member) {
 	p := roles.LocalPeer{M: m}
 	transport.Handle(s, mReceive, func(_ context.Context, v wire.Validated) (none, error) { return none{}, p.Receive(v) })
+	transport.Handle(s, mOffer, func(_ context.Context, rids []wire.Digest) ([]wire.Digest, error) { return p.Offer(rids) })
+	transport.Handle(s, mSupply, func(_ context.Context, v wire.Validated) (none, error) { return none{}, p.Supply(v) })
 	transport.Handle(s, mReview, func(_ context.Context, snap wire.Snapshot) (reviewResp, error) {
 		ca, ev, err := p.Review(snap)
 		if ev != nil { // evidence is an answer, not a failure of the call
@@ -120,6 +124,14 @@ func (p RemotePeer) call(method string, req, resp any) error {
 }
 
 func (p RemotePeer) Receive(v wire.Validated) error { return p.call(mReceive, v, nil) }
+
+func (p RemotePeer) Offer(rids []wire.Digest) ([]wire.Digest, error) {
+	var missing []wire.Digest
+	err := p.call(mOffer, rids, &missing)
+	return missing, err
+}
+
+func (p RemotePeer) Supply(v wire.Validated) error { return p.call(mSupply, v, nil) }
 
 func (p RemotePeer) Review(snap wire.Snapshot) (wire.Digest, *roles.Evidence, error) {
 	var r reviewResp

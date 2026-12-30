@@ -130,37 +130,6 @@ func TestRevokedRequester(t *testing.T) {
 	}
 }
 
-func TestCensoringCoordinator(t *testing.T) {
-	cfg := testCfg(4, 3, 0)
-	now := time.Unix(1_700_000_000, 0)
-	overdueRID, freshRID := wire.Digest{1}, wire.Digest{2}
-	ts := map[wire.Digest]int64{
-		overdueRID: now.Add(-cfg.TMax.D() - time.Second).UnixNano(),
-		freshRID:   now.UnixNano(),
-	}
-	view := phase3.CensorshipView{
-		ProposedAt: now, BlockTS: now, TS: func(r wire.Digest) int64 { return ts[r] },
-		OverdueEligible: []wire.Digest{overdueRID},
-		ForwardedAt:     map[wire.Digest]time.Time{overdueRID: now.Add(-cfg.DeltaNet.D())},
-	}
-	omits := wire.Snapshot{Items: []wire.VR{{RID: freshRID}}}
-	if err := phase3.CheckCensorship(omits, view, cfg); !errors.Is(err, phase3.ErrCensorship) {
-		t.Fatalf("snapshot omitting a forwarded overdue request: %v", err)
-	}
-	includes := wire.Snapshot{Items: []wire.VR{{RID: overdueRID}, {RID: freshRID}}}
-	if err := phase3.CheckCensorship(includes, view, cfg); err != nil {
-		t.Fatalf("fair snapshot refused: %v", err)
-	}
-	view.ForwardedAt[overdueRID] = now // forwarded too late to be required
-	if err := phase3.CheckCensorship(omits, view, cfg); err != nil {
-		t.Fatalf("request forwarded less than δ_net before the proposal must not be required: %v", err)
-	}
-	view.OverdueEligible = []wire.Digest{overdueRID, {3}, {4}}
-	if err := phase3.CheckCensorship(wire.Snapshot{Items: []wire.VR{{RID: overdueRID}}}, view, cfg); !errors.Is(err, phase3.ErrCensorship) {
-		t.Fatal("snapshot smaller than min(B_max, o_r) accepted")
-	}
-}
-
 func TestStagedPayloadMissingOrMismatched(t *testing.T) {
 	for _, mode := range []string{"missing", "mismatched"} {
 		f := newFixture(t, testCfg(4, 3, 0), 1, 4)

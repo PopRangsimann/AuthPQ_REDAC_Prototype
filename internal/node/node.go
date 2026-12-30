@@ -276,13 +276,17 @@ type rounds struct {
 	mu   sync.Mutex
 	r    uint64
 	wake chan struct{}
+	fwd  chan struct{} // the round, the queue or the chain moved: overdue requests may need forwarding
 }
 
 func (x *rounds) current() uint64 { x.mu.Lock(); defer x.mu.Unlock(); return x.r }
 
-func (x *rounds) poke() {
+func (x *rounds) poke() { notify(x.wake); notify(x.fwd) }
+
+// notify leaves one wake-up in ch, without blocking.
+func notify(ch chan struct{}) {
 	select {
-	case x.wake <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }
@@ -364,7 +368,7 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	co := &cluster.Coordinator{Self: m, Peers: peers, Stores: e.remoteStores(k, store), Scheme: e.Scheme,
 		Cfg: e.Cfg, Wait: time.Sleep}
 
-	x := &rounds{wake: make(chan struct{}, 1)}
+	x := &rounds{wake: make(chan struct{}, 1), fwd: make(chan struct{}, 1)}
 	m.Changed = x.poke // batches freed by an execution that ended: a waiting coordinator re-checks
 	_, err = e.listen(ctx, me.Listen, func(s *transport.Server) {
 		rpc.ServeMember(s, m)
@@ -382,6 +386,8 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	if err != nil {
 		return err
 	}
+
+	go forwardOverdue(ctx, m, l.Rep, x, peers)
 
 	enc := json.NewEncoder(log)
 	var encMu sync.Mutex
@@ -443,6 +449,29 @@ func RunMember(ctx context.Context, e Env, key deploy.Key, dataDir string, log i
 	payMu.Lock()
 	defer payMu.Unlock()
 	return errors.Join(append(payErrs, l.Rep.Err(), store.Err())...)
+}
+
+// forwardOverdue keeps the current round's coordinator supplied with the overdue requests
+// member m holds (Phase 3 Step 1), until ctx ends: it looks again whenever a block with ledger
+// writes is applied (a request can become overdue), the round advances (a new coordinator) or the
+// queue changes. A failed call is repeated at the next of these.
+func forwardOverdue(ctx context.Context, m *roles.Member, rep *besu.Replica, x *rounds, peers []roles.Peer) {
+	go func() {
+		for h := m.L.Height(); ; h = m.L.Height() {
+			if rep.WaitUntil(ctx, func() bool { return m.L.Height() > h }) != nil {
+				return // ctx ended, or the replica failed (kept in rep.Err)
+			}
+			notify(x.fwd)
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-x.fwd:
+			_ = m.ForwardOverdue(x.current(), peers)
+		}
+	}
 }
 
 // runBaseline runs member k as node k of a baseline scheme (docs/baselines.md) until ctx

@@ -59,6 +59,18 @@ type Member struct {
 	// overlap (the paper: distinct batches are processed in parallel), so a later round must
 	// neither propose them again nor touch their batches until their transition is final.
 	inFlight map[wire.Digest]bool
+	// forwarded[rid][k] is the overdue request rid as forwarded to coordinator C_k, and
+	// freed[b] when batch b's last in-flight request left (Phase 3 Step 1, the overdue rule).
+	forwarded map[wire.Digest]map[uint64]forwarding
+	freed     map[uint64]time.Time
+}
+
+// forwarding is one request forwarded to one coordinator. If the call failed (acked is false)
+// the request is sent again; at stays the time of the first attempt, so a coordinator cannot
+// escape the overdue rule by not answering.
+type forwarding struct {
+	at    time.Time
+	acked bool
 }
 
 func (m *Member) init() {
@@ -67,6 +79,8 @@ func (m *Member) init() {
 		m.excluded = map[wire.Digest]bool{}
 		m.reviewed = map[wire.Digest]time.Time{}
 		m.inFlight = map[wire.Digest]bool{}
+		m.forwarded = map[wire.Digest]map[uint64]forwarding{}
+		m.freed = map[uint64]time.Time{}
 	}
 }
 
@@ -113,6 +127,11 @@ func (m *Member) Pending() []wire.Validated {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
+	return m.pending()
+}
+
+// pending is Pending for a caller that holds m.mu.
+func (m *Member) pending() []wire.Validated {
 	busy := map[uint64]bool{}
 	for rid := range m.inFlight {
 		if v, ok := m.held[rid]; ok {
@@ -126,6 +145,113 @@ func (m *Member) Pending() []wire.Validated {
 		}
 	}
 	return out
+}
+
+// Offer returns which of rids this member lacks, so that a peer sends only those (Supply). For
+// the others the answer acknowledges that the member holds them.
+func (m *Member) Offer(rids []wire.Digest) []wire.Digest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	var missing []wire.Digest
+	for _, rid := range rids {
+		if _, ok := m.held[rid]; !ok && !m.excluded[rid] {
+			missing = append(missing, rid)
+		}
+	}
+	return missing
+}
+
+// Supply stores a request received from another member instead of the VPS: an overdue request
+// forwarded to this coordinator, or a proposed one this member had not received. The sender is
+// not trusted; the request authenticates itself (phase3.Authentic). It is not an arrival for
+// λ̂, which counts deliveries by the VPS, and never replaces a request already held.
+func (m *Member) Supply(v wire.Validated) error {
+	if err := phase3.Authentic(m.L, m.VPSPK, v); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	if _, ok := m.held[v.VR.RID]; !ok && !m.excluded[v.VR.RID] {
+		m.held[v.VR.RID] = v
+		m.changed()
+	}
+	return nil
+}
+
+// ForwardOverdue forwards every overdue request this member holds, and that a round may
+// propose, to round r's coordinator (Phase 3 Step 1). Each request goes to each coordinator
+// once. peers[k-1] is member k.
+func (m *Member) ForwardOverdue(r uint64, peers []Peer) error {
+	k := phase3.CoordinatorForRound(r, len(peers))
+	if k == m.K {
+		return nil
+	}
+	ts := m.L.BlockTime(m.L.Height())
+	m.mu.Lock()
+	m.init()
+	var send []wire.Validated
+	for _, v := range m.pending() {
+		if phase3.Overdue(v.VE.SR.R.TS, ts, m.Cfg) && !m.forwarded[v.VR.RID][k].acked {
+			send = append(send, v)
+		}
+	}
+	m.mu.Unlock()
+	if len(send) == 0 {
+		return nil
+	}
+	at, err := SupplyMissing(peers[k-1], send, m.Clk)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, v := range send {
+		rid := v.VR.RID
+		if _, ok := m.held[rid]; !ok { // finalized or sent back meanwhile
+			continue
+		}
+		if m.forwarded[rid] == nil {
+			m.forwarded[rid] = map[uint64]forwarding{}
+		}
+		f, again := m.forwarded[rid][k]
+		if !again {
+			f.at = at
+		}
+		f.acked = err == nil
+		m.forwarded[rid][k] = f
+	}
+	return err
+}
+
+// censorshipView is what this member knows for the overdue rule about round r at height h. A
+// request on a batch that was in flight counts as forwarded only from when the batch was freed
+// here: the coordinator, told at the same time, could not propose it before.
+func (m *Member) censorshipView(r, h uint64) phase3.CensorshipView {
+	ts := m.L.BlockTime(h)
+	cv := phase3.CensorshipView{ProposedAt: ts, BlockTS: ts,
+		Eligible: func(v wire.Validated) bool { return phase3.CheckCandidate(m.L, m.VPSPK, v, h) == nil }}
+	k := phase3.CoordinatorForRound(r, m.Cfg.N)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, v := range m.pending() {
+		f, ok := m.forwarded[v.VR.RID][k]
+		if !ok {
+			continue
+		}
+		at := f.at
+		if fr := m.freed[v.VR.B]; fr.After(at) {
+			at = fr
+		}
+		cv.Forwarded = append(cv.Forwarded, phase3.Forwarded{V: v, At: at})
+	}
+	return cv
+}
+
+// free takes rid out of flight and notes when its batch was freed. The caller holds m.mu.
+func (m *Member) free(rid wire.Digest) {
+	if v, ok := m.held[rid]; ok && m.inFlight[rid] {
+		m.freed[v.VR.B] = m.Clk.Now()
+	}
+	delete(m.inFlight, rid)
 }
 
 // Claim marks requests as in flight: a BAC authorized them and their execution has begun.
@@ -145,7 +271,7 @@ func (m *Member) Release(rids []wire.Digest) {
 	defer m.mu.Unlock()
 	m.init()
 	for _, r := range rids {
-		delete(m.inFlight, r)
+		m.free(r)
 	}
 	m.changed()
 }
@@ -156,8 +282,9 @@ func (m *Member) Forget(rids []wire.Digest) {
 	defer m.mu.Unlock()
 	m.init()
 	for _, r := range rids {
+		m.free(r)
 		delete(m.held, r)
-		delete(m.inFlight, r)
+		delete(m.forwarded, r)
 	}
 	m.changed()
 }
@@ -176,14 +303,20 @@ func (m *Member) Exclude(rid wire.Digest) {
 	m.init()
 	m.excluded[rid] = true
 	delete(m.held, rid)
+	delete(m.forwarded, rid)
 }
 
 // Review is the member's check of a proposal (Phase 3 Step 2, plus the spot checks of Phase 2
-// Step 4). It records when the proposal was seen, which starts the window Δ_S.
-func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.Commitment, *Evidence, error) {
+// Step 4 and the overdue rule of Phase 3 Step 1). It records when the proposal was seen, which
+// starts the window Δ_S.
+func (m *Member) Review(snap wire.Snapshot) (phase3.Commitment, *Evidence, error) {
+	arrived := m.Clk.Now()
 	// The coordinator's reference block may not yet be applied here; if it never is, the
 	// snapshot check below refuses, as before.
 	_ = m.waitFor(func() bool { return m.L.Height() >= snap.H })
+	if err := phase3.CheckReference(m.L, snap.H, arrived, m.Cfg); err != nil {
+		return phase3.Commitment{}, nil, err
+	}
 	vs, err := phase3.CheckSnapshot(m.L, m.VPSPK, snap, m.Held)
 	if err != nil {
 		return phase3.Commitment{}, nil, err
@@ -196,10 +329,8 @@ func (m *Member) Review(snap wire.Snapshot, cv *phase3.CensorshipView) (phase3.C
 		}
 	}
 	m.mu.Unlock()
-	if cv != nil {
-		if err := phase3.CheckCensorship(snap, *cv, m.Cfg); err != nil {
-			return phase3.Commitment{}, nil, err
-		}
+	if err := phase3.CheckCensorship(vs, m.censorshipView(snap.Round, snap.H), m.Cfg); err != nil {
+		return phase3.Commitment{}, nil, err
 	}
 	c, err := phase3.CommitAuthorization(snap)
 	if err != nil {

@@ -221,7 +221,7 @@ phase functions.
 | **P2 S2** State and policy validation | `phase2/step2_validation.go`: `ResolveState` (latest finalized `S_b`, Merkle proof), `CheckPolicy` (fields hash to `I_i`, `CP_i`, `op_i` permitted) | `eq:tx-state`, `eq:state-check`, `eq:policy-check` (`eq:zk-statement`, `eq:zk-verify` only if D2(b)) |
 | **P2 S3** AVC and attestation | `phase2/step3_avc.go`: `IssueAVC` | `eq:avc`, `eq:avc-attestation`, `eq:validated-request` |
 | **P2 S4** Admission and evidence | `phase2/step4_admission.go`: `RecordEvidence` (then broadcast `(VR_i, VE_i)` to all members), `SpotCheck` (member; fraction `p`, private randomness drawn after the snapshot is fixed, evidence broadcast on failure) | `eq:validation-evidence` |
-| **P3 S1** Batch formation | `phase3/step1_batch_formation.go`: `CoordinatorForRound` (`C_{(r mod n)+1}`), `ArrivalRate` (window `W_λ`), `BatchSize`, `ForwardOverdue`, `CheckCensorship` (overdue rule, `δ_net`) | `eq:batchtarget`, `eq:batchsize` |
+| **P3 S1** Batch formation | `phase3/step1_batch_formation.go`: `CoordinatorForRound` (`C_{(r mod n)+1}`), `ArrivalRate` (window `W_λ`), `BatchSize`, `CheckCensorship` (overdue rule, `δ_net`); forwarding in `roles.Member.ForwardOverdue` | `eq:batchtarget`, `eq:batchsize` |
 | **P3 S2** Freshness-gated snapshot | `phase3/step2_snapshot.go`: `ProposeSnapshot(h_r)`, `CheckSnapshot` at height `h_r` (attestation, AVC recomputed with `CP` from the registry, leaf freshness, `e = e_cur`, `ID_AU ∉ RL`, one request per `TID`, oldest first, ordered by `RID`) | `eq:phase3-avc-check`, `eq:avc`, `eq:freshness-gate`, `eq:authsnapshot` |
 | **P3 S3** Exact-membership commitment | `phase3/step3_commitment.go`: `CommitAuthorization` | `eq:batchleaf`, `eq:authroot`, `eq:bid`, `eq:batchcommit` |
 | **P3 S4** t-of-n BAC | `phase3/step4_bac.go`: `Approve` (only after `Δ_S` passes with no valid evidence), `BuildBAC`, `MembershipProof`; on evidence the next coordinator excludes the request and re-proposes | `eq:committee-sign`, `eq:threshold-condition`, `eq:bac`, `eq:batch-membership` |
@@ -629,8 +629,9 @@ staging included), `member.contribute` ≈ 22 KB per call.
 
 Prototype limitations (state them in the paper's setup section where they matter):
 8. No coordinator fail-over: if a coordinator crashes mid-round, the round is not re-proposed by
-   the next member. The experiments run without crash faults; the attack tests cover a censoring
-   coordinator by detection only.
+   the next member. The experiments run without crash faults; a censoring
+   coordinator is refused by the members and the next one proposes (finding 49), but one that
+   proposes nothing is not replaced.
 9. The transport is not authenticated (a deployment would use mutual TLS). Every protocol
    decision is still signed (ML-DSA) or attested (ECDSA), so a forged message is rejected, but a
    network attacker could drop or delay messages.
@@ -1106,6 +1107,33 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     without a source, and keep the failure watch armed for the whole queue. Next: M9 (EC2
     provisioning, smoke tests), then δ_net and Δ_S derived again from EC2 calibration runs
     (`pilot_timers.json` → an EC2 copy), then M10.
+49. **The overdue (anti-censorship) rule was never applied; now it is (2026-12-30).**
+    `CheckCensorship` existed and was unit-tested, but every member reviewed proposals without a
+    view of what it had forwarded, so the check was skipped, and nothing forwarded overdue
+    requests. Now every member forwards its overdue requests to the current coordinator
+    (`member.offer`, then `member.supply` for those it lacks) and checks each proposal against
+    them; a censoring coordinator gets no BAC and the next one includes the request. Choices:
+    - The paper's "at least δ_net before the proposal" is measured from `ts(h_r)`. Measured from
+      the proposal's arrival it would refuse honest coordinators, whose eligibility scan lies
+      between their queue and the arrival. The rule therefore takes effect up to a block later.
+    - Rule (b) now counts only requests forwarded in time, after the per-TID selection, as the
+      paper says; before, it counted every overdue request held.
+    - A request on a batch in flight is not required until δ_net after the batch is freed.
+    - A member that lacks a proposed request now obtains it from the coordinator (Step 2);
+      before, it refused.
+    - A failed round's log line now carries the members' reasons.
+    Tests: `test/attacks/censorship_test.go`, in memory and over TCP; not yet run on Besu.
+    - **Bound on `h_r` (user decision 2026-12-30; not in the paper).** An old `h_r` would make
+      requests look not yet overdue. A member refuses a proposal whose `h_r` was replaced by a
+      later height more than T_max before the proposal arrived (`CheckReference`,
+      `ErrReference`), so an old `h_r` can delay a request's enforcement by about T_max at most.
+      An honest coordinator is refused if its eligibility scan outlasts T_max. The paper should
+      state this rule.
+    **Open, for the paper and the prototype:** a false round number still points members at
+    another coordinator's forwardings (the transport does not authenticate the proposer,
+    limitation 9).
+    Measurements: forwarding adds messages when requests are overdue, so the runs before this
+    change are not comparable under overload; δ_net and Δ_S are derived again on EC2 anyway.
 
 ---
 

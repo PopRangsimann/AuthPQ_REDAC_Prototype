@@ -12,11 +12,16 @@ canonically ordered set. Batch membership never replaces a request's own eligibi
 ## Step 1 — Workload-adaptive batch formation (`step1_batch_formation.go`)
 1. Round `r` is coordinated by `C_{(r mod n)+1}`; every member keeps its own copy of the queue.
 2. A request is **overdue** at height `h_r` if `ts(h_r) − ts_i^R > T_max`; every member forwards
-   overdue requests it holds to the current coordinator.
+   overdue requests it holds to the current coordinator (`Member.ForwardOverdue`: it offers
+   the RIDs and sends only the requests the coordinator lacks).
 3. **Anti-censorship rule.** A member refuses a snapshot that:
    - includes a non-overdue request while omitting an overdue eligible request the member
      forwarded at least `δ_net` before the proposal; or
-   - holds fewer than `min(B_max, o_r)` requests while `o_r` overdue requests are eligible.
+   - holds fewer than `min(B_max, o_r)` requests while `o_r` such requests are eligible.
+
+   Every member applies it in `Member.Review`, to the requests it forwarded itself. "Before the
+   proposal" is measured from `ts(h_r)`, which the proposal cannot precede, and a request on a
+   batch in flight counts only from when that batch is free again.
 4. Batch size, from the arrival-rate estimate `λ̂_r` over window `W_λ` and queue length `q_r`:
    - `m̂_r = min{B_max, max(B_min, ⌈λ̂_r · T_max⌉)}` (`eq:batchtarget`);
    - if `q_r ≥ B_min`: `m_r = min{q_r, m̂_r}` (`eq:batchsize`), raised to at least
@@ -25,7 +30,9 @@ canonically ordered set. Batch membership never replaces a request's own eligibi
 
 ## Step 2 — Freshness-gated authorization snapshot (`step2_snapshot.go`)
 1. The coordinator fixes `h_r` (latest finalized height) and proposes the snapshot with it.
-   Every member checks against the state at `h_r`, so honest members decide identically.
+   Every member checks against the state at `h_r`, so honest members decide identically. A
+   member refuses an `h_r` that a later height replaced more than `T_max` ago
+   (`CheckReference`; prototype rule, not in the paper).
 2. Each member, for each candidate:
    - verifies the VPS attestation `α_i` (`eq:phase3-avc-check`);
    - recomputes `AVC_i` from `VR_i` and `VE_i`, taking `CP_i` from the PBN registry (`eq:avc`);

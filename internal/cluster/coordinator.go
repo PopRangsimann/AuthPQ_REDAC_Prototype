@@ -160,10 +160,12 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	overdue := 0
 	var oldest time.Duration
 	blockTS := l.BlockTime(h)
-	for _, v := range eligible {
+	for _, v := range phase3.Select(eligible, len(eligible)) { // o_r counts after the per-TID selection
 		if phase3.Overdue(v.VE.SR.R.TS, blockTS, co.Cfg) {
 			overdue++
 		}
+	}
+	for _, v := range eligible {
 		oldest = max(oldest, now.Sub(time.Unix(0, v.VE.SR.R.TS)))
 	}
 	m, ready := phase3.BatchSize(len(eligible), overdue, self.Rate(now, co.Cfg.WLambda.D()), oldest, co.Cfg)
@@ -188,6 +190,13 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 	co.each(func(i int, p roles.Peer) {
 		t0 := time.Now()
 		cas[i], evs[i], errs[i] = p.Review(snap)
+		if errors.Is(errs[i], phase3.ErrUnheld) { // the member obtains it from the coordinator (Step 2)
+			if _, err := roles.SupplyMissing(p, sel, self.Clk); err != nil {
+				errs[i] = errors.Join(errs[i], err)
+			} else {
+				cas[i], evs[i], errs[i] = p.Review(snap)
+			}
+		}
 		durs[i] = time.Since(t0)
 	})
 	for i := range co.Peers {
@@ -227,8 +236,8 @@ func (co *Coordinator) Authorize(r uint64) (RoundResult, error) {
 		}
 	}
 	bac, err := phase3.BuildBAC(l.Epoch(), com, approvals)
-	if err != nil {
-		return res, err
+	if err != nil { // with the members' reasons (a censored request, a stale one, …)
+		return res, errors.Join(append([]error{err}, aerr...)...)
 	}
 	res.Out, err = phase3.Output(snap, bac, com)
 	res.T.BAC = time.Since(start)
