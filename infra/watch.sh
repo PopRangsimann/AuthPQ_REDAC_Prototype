@@ -12,6 +12,7 @@ VARS=infra/cluster.auto.tfvars
 PERIOD=${PERIOD:-300} # s between checks; Source: a run lasts ≈ 3 min, so a lost host is noticed within about two runs
 log() { echo "$(date -u +%FT%TZ) $*"; }
 expected=$(terraform -chdir=infra output -json public_ips | python3 -I -c 'import json,sys; print(len(json.load(sys.stdin)))')
+redo=0 # 1: the last recreation did not finish, so set the hosts up again even if all run
 while :; do
   myip=$(curl -fsS -m 10 https://checkip.amazonaws.com 2>/dev/null)
   if [ -n "$myip" ] && ! grep -q "\"$myip/32\"" "$VARS"; then
@@ -52,9 +53,10 @@ while :; do
       --query 'length(Reservations[].Instances[])' --output text 2>/dev/null)
     # Only while the sweep is still running on a reachable orchestrator: after the sweep the
     # workers are gone on purpose, and an unreachable orchestrator says nothing about them.
-    if [ -n "$running" ] && [ "$running" -lt "$expected" ] && $ADMIN_SSH "$O" "tmux has-session -t sweep" 2>/dev/null; then
+    if [ -n "$running" ] && { [ "$running" -lt "$expected" ] || [ $redo = 1 ]; } && $ADMIN_SSH "$O" "tmux has-session -t sweep" 2>/dev/null; then
       log "$running of $expected hosts running: recreating the missing ones"
       if sh infra/up.sh >/dev/null && sh infra/setup.sh >/dev/null; then
+        redo=0
         log "hosts recreated and set up"
         # A runner copies its programs (/tmp/authpq-bin-*) to each host once; a replaced host
         # lacks them, and every later run of that runner would fail at start-up (exit 127).
@@ -63,6 +65,7 @@ while :; do
             { tar -cf - -C / \"\${b#/}\" | \$SSH \"\$h\" 'tar -xpf - -C /' && echo \"\$h\"; }; done; done" 2>&1 |
           sed 's/^/  programs copied to /' && log "programs copied"
       else
+        redo=1
         log "recreation failed; retrying at the next check"
       fi
     else

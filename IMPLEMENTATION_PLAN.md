@@ -1256,6 +1256,13 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     does as the sweep does: it waits for `infra/watch.sh` to replace the host, and an attempt
     during which a host was lost (boot ids differ, or a host is not ready) is not counted, up to
     3 times. Two failures with every host up still stop the session.
+58. **Spot capacity ran out during E1 (2026-12-31, ap-southeast-1a).** AWS took back seven worker
+    hosts within two hours, replacements included. One went away while `infra/setup.sh` waited for
+    its first boot, a wait without a limit, so `infra/watch.sh` hung and E1 stopped after 14 of 84
+    runs (all kept). Now the wait ends after 10 min, an unfinished recreation is repeated, and a
+    host whose spot instance was taken back returns as an on-demand instance of the same type
+    (`ondemand` in `infra/main.tf`), so the measurements stay comparable. With every worker
+    on-demand a cluster costs ≈ $0.86 per hour more.
 
 ---
 

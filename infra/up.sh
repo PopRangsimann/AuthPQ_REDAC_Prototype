@@ -22,10 +22,29 @@ if [ ! -f "$VARS" ]; then
   done | sort | uniq -c | awk '$1 == 3 {print $2}' | head -1)
   [ -n "$AZ" ] || { echo "up: no zone in $REGION offers $TYPES" >&2; exit 1; }
   MYIP=$(curl -fsS https://checkip.amazonaws.com)
+  NEW=1
   printf 'region = "%s"\naz = "%s"\nadmin_cidr = "%s/32"\n' "$REGION" "$AZ" "$MYIP" > "$VARS"
 fi
 REGION=$(sed -n 's/^region = "\(.*\)"/\1/p' "$VARS")
 N=${MEMBER_HOSTS:-2}
+# A worker missing from an existing cluster was a spot instance that AWS took back. Its
+# replacement runs on-demand: when AWS is short of spot capacity it takes back replacements
+# within minutes, and the sweep never gets a complete cluster (finding 58).
+if [ -z "${NEW:-}" ]; then
+  HAVE=$(aws ec2 describe-instances --region "$REGION" --filters Name=tag:Project,Values=authpq-redac \
+    Name=instance-state-name,Values=pending,running --query 'Reservations[].Instances[].Tags[?Key==`Name`].Value[]' --output text)
+  OD=$(sed -n 's/^ondemand = \[\(.*\)\]/\1/p' "$VARS" | tr '",' '  ')
+  case " $(echo $HAVE) " in *" authpq-orchestrator "*)
+    for h in validator1 validator2 validator3 validator4 $(seq -f 'members%g' 1 "$N"); do
+      case " $(echo $HAVE) " in *" authpq-$h "*) continue ;; esac
+      case " $(echo $OD) " in *" $h "*) ;; *) OD="$OD $h" ;; esac
+    done ;;
+  esac
+  if [ -n "$(echo $OD)" ]; then
+    { grep -v '^ondemand = ' "$VARS"; echo "ondemand = [$(printf '"%s",' $OD)]"; } > "$VARS.new" && mv "$VARS.new" "$VARS"
+    echo "on-demand from now on: $(echo $OD)"
+  fi
+fi
 NEED=$((8 + 4 * 4 + N * 16))
 for code in L-1216C47A L-34B43A08; do   # on-demand standard vCPUs; spot standard vCPUs
   LIMIT=$(aws service-quotas get-service-quota --region "$REGION" --service-code ec2 --quota-code $code \

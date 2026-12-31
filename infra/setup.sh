@@ -6,7 +6,13 @@
 for h in $all_hosts; do
   a=$(ip "$h")
   printf 'waiting for %s (%s)' "$h" "$a"
-  until $ADMIN_SSH "$a" test -f /var/lib/authpq-ready 2>/dev/null; do printf .; sleep 5; done
+  t0=$(date +%s)
+  until $ADMIN_SSH "$a" test -f /var/lib/authpq-ready 2>/dev/null; do
+    # A host that AWS takes back while it is being set up never gets ready.
+    [ $(($(date +%s) - t0)) -lt "${READY_WAIT:-600}" ] || { echo " not ready"; echo "setup: gave up on $h" >&2; exit 1; }
+    printf .
+    sleep 5
+  done
   echo " ready"
 done
 O=$(ip orchestrator)

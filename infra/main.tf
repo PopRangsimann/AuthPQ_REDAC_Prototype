@@ -34,6 +34,12 @@ variable "spot" {
   default     = true
 }
 
+variable "ondemand" {
+  description = "worker hosts that run on-demand even if spot is true: infra/up.sh adds each host whose spot instance AWS took back"
+  type        = list(string)
+  default     = []
+}
+
 variable "az" {
   description = "availability zone offering every instance type (infra/up.sh picks one)"
   type        = string
@@ -166,6 +172,10 @@ locals {
   )
 }
 
+locals {
+  spot_hosts = toset([for k, h in local.hosts : k if var.spot && h.role != "orchestrator" && !contains(var.ondemand, k)])
+}
+
 resource "aws_instance" "host" {
   for_each               = local.hosts
   ami                    = data.aws_ssm_parameter.al2023_arm64.value
@@ -178,11 +188,11 @@ resource "aws_instance" "host" {
   # A one-time spot instance always terminates on shutdown, and AWS refuses the attribute.
   # The orchestrator stops instead: its disk keeps the results until infra/watch.sh (or
   # infra/down.sh) copies them, even if the session ends while the operator's Mac is closed.
-  instance_initiated_shutdown_behavior = each.value.role == "orchestrator" ? "stop" : (var.spot ? null : "terminate")
+  instance_initiated_shutdown_behavior = each.value.role == "orchestrator" ? "stop" : (contains(local.spot_hosts, each.key) ? null : "terminate")
   # A spot host that AWS reclaims is terminated; the run it was in fails and is repeated
   # (infra/remote/sweep.sh), and infra/up.sh + infra/setup.sh bring the host back.
   dynamic "instance_market_options" {
-    for_each = var.spot && each.value.role != "orchestrator" ? [1] : []
+    for_each = contains(local.spot_hosts, each.key) ? [1] : []
     content {
       market_type = "spot"
       spot_options {
