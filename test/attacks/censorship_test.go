@@ -76,6 +76,20 @@ func (f *fixture) block() {
 		f.t.Fatal(err)
 	}
 	f.sync()
+	f.followChain()
+}
+
+// followChain moves the manual clock up to the chain's time if it is behind: Besu's block times
+// follow real time, which also passes during ledger writes, when the manual clock stands still.
+// The overdue rule compares member times (T_i, arrivals) with block times, so these tests need
+// the two clocks together, as on synchronized hosts.
+func (f *fixture) followChain() {
+	if f.net == nil {
+		return
+	}
+	if d := f.net.Admin.Rep.HeadTime().Sub(f.clk.Now()); d > 0 {
+		f.clk.Advance(d)
+	}
 }
 
 // overdueFor makes everything submitted so far overdue, lets every member forward it to round

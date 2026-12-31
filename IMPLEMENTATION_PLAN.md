@@ -1241,6 +1241,14 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     Measurements: forwarding adds messages when requests are overdue, so the runs before this
     change are not comparable under overload; δ_net and Δ_S are derived again on EC2 anyway.
     Merged with the EC2 branch on 2026-12-30: no EC2 run before that merge applied the rule.
+56. **The gate of 2026-12-31 failed on four of the new overdue-rule tests; the tests were wrong,
+    not the rule.** Their manual clock stands still during ledger writes while Besu's block times
+    follow real time, so the chain ran ≈ 8 s ahead and the rule, which compares member times with
+    block times, saw wrong ages. The same four failures appear in memory with a ledger clock that
+    runs ahead. The tests now move the manual clock up to the chain's time (`followChain`). On a
+    live 4-validator chain the old tests fail and the new ones pass (twice), as does the whole
+    attack suite. The rule therefore relies on the hosts' clocks and the validators' block times
+    agreeing well within T_max; `infra/remote/prepare.sh` records each host's clock offset.
 
 ---
 
