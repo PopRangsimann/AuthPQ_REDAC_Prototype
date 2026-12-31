@@ -1249,6 +1249,13 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     live 4-validator chain the old tests fail and the new ones pass (twice), as does the whole
     attack suite. The rule therefore relies on the hosts' clocks and the validators' block times
     agreeing well within T_max; `infra/remote/prepare.sh` records each host's clock offset.
+57. **The second gate of 2026-12-31 ended because AWS took back a spot host.** The overdue-rule and
+    all other attack tests passed on the EC2 chain. AWS then reclaimed validator 3
+    (`instance-terminated-no-capacity`, notice at 02:49 UTC), the B-Li set-up in
+    `TestSweepBaselines` timed out, and the gate's retry could not reach the host. The gate now
+    does as the sweep does: it waits for `infra/watch.sh` to replace the host, and an attempt
+    during which a host was lost (boot ids differ, or a host is not ready) is not counted, up to
+    3 times. Two failures with every host up still stop the session.
 
 ---
 
