@@ -42,7 +42,10 @@ while :; do
       exit 0
     fi
     log "down failed; retrying at the next check"
-  elif [ -z "$O" ] || ! terraform -chdir=infra output -json public_ips >/dev/null 2>&1; then
+  elif ! state=$(terraform -chdir=infra state list 2>&1); then
+    # Not the same as an empty state: destroying here would take the orchestrator and its results.
+    log "cannot read the Terraform state, nothing changed: $(echo "$state" | grep -m 1 Error)"
+  elif ! echo "$state" | grep -q '^aws_instance\.host\['; then
     # A teardown that copied the results but stopped part-way (e.g. one failed API call)
     # leaves resources with no hosts: finish it.
     log "no hosts left in the state: finishing the teardown"
