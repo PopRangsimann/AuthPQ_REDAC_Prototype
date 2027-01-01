@@ -1263,6 +1263,26 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     host whose spot instance was taken back returns as an on-demand instance of the same type
     (`ondemand` in `infra/main.tf`), so the measurements stay comparable. With every worker
     on-demand a cluster costs ≈ $0.86 per hour more.
+59. **Full EC2 sweep with the overdue rule finished on 2026-12-31 (17:59 UTC): E1 84/84, E2a 36/36,
+    E2b 30/30, E3 50/50 runs** (≈ $35 with the failed attempts, estimated). Raw data:
+    `results/ec2-20261231/raw/` (not in git) and the account's `authpq-redac-results-*` bucket;
+    figures from `plots/figures.py`. Two E1 runs lost to reclaimed hosts were repeated (kept as
+    `*.failed-1`, skipped by the plots).
+    - E1: AuthPQ-REDAC follows the load up to 32 req/s (32.1 finalized, p95 18 s) and levels at
+      ≈ 30 req/s at 64 and 128 offered (first sweep: ≈ 34, but with sequential rounds and without
+      the rule, so the two do not isolate the rule's cost). At 64 offered B-Li
+      finalizes 36, B-Liu 43 (31, 62, 37: unstable), B-Xue 61. B-Liu and B-Xue have p95 ≈ 1.5 s
+      at 32 req/s.
+    - E2a: 0.3 → 34 req/s as the batch grows from 1 to 256; the spot-check rate p has no visible
+      effect on throughput.
+    - E2b: authorization per request at n = 32: 0.30 ms, against 0.66 (B-Li) and 0.56 (B-Liu).
+    - E3: 758 → 421 adaptations per 1,000 redactions as the skew grows from 0 to 1.2 (the
+      baselines: 1,000).
+    **Open:** the rule's cost needs a comparison with a run that has overlapping rounds and no rule;
+    E1 `p03/b-liu/r02` (37 req/s) overlapped the reclaim of spot hosts in its last ≈ 16 s and is
+    doubtful; A-NoCoalesce finalized nothing in E3 points 3 and 4 (cause not yet found);
+    intervals are wide (R = 2 or 3), and at ≥ 128 req/s offered B-Liu and B-Xue are too unstable
+    to compare; more repeats at 64 and 128 are needed before stating a ratio there.
 
 ---
 

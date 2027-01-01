@@ -1,0 +1,1034 @@
+=== gate 2026-12-31T03:15:07Z commit e5f7e8a801dafec5539ed66feb00487a0a57f0d9
+chain at block 4
+go: downloading github.com/ethereum/go-ethereum v1.17.11
+go: downloading github.com/cloudflare/circl v1.6.5
+go: downloading go.etcd.io/bbolt v1.5.1
+go: downloading github.com/fxamacker/cbor/v2 v2.10.0
+go: downloading golang.org/x/sys v0.47.0
+go: downloading github.com/holiman/uint256 v1.3.2
+go: downloading github.com/deckarep/golang-set/v2 v2.6.0
+go: downloading github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1
+go: downloading github.com/fjl/jsonw v0.1.0
+go: downloading github.com/gorilla/websocket v1.4.2
+go: downloading go.opentelemetry.io/otel v1.46.0
+go: downloading go.opentelemetry.io/otel/trace v1.46.0
+go: downloading github.com/x448/float16 v0.8.4
+go: downloading github.com/fsnotify/fsnotify v1.6.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading golang.org/x/crypto v0.55.0
+go: downloading github.com/crate-crypto/go-eth-kzg v1.5.0
+go: downloading github.com/go-logr/logr v1.4.4
+go: downloading go.opentelemetry.io/otel/metric v1.46.0
+go: downloading github.com/go-logr/stdr v1.2.2
+go: downloading go.opentelemetry.io/auto/sdk v1.2.1
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+go: downloading golang.org/x/sync v0.22.0
+go: downloading github.com/consensys/gnark-crypto v0.18.1
+go: downloading github.com/bits-and-blooms/bitset v1.20.0
+?   	authpq-redac/cmd/calibrate	[no test files]
+?   	authpq-redac/cmd/dealer	[no test files]
+?   	authpq-redac/cmd/loadgen	[no test files]
+?   	authpq-redac/cmd/member	[no test files]
+?   	authpq-redac/cmd/microbench	[no test files]
+?   	authpq-redac/cmd/pilot	[no test files]
+?   	authpq-redac/cmd/runner	[no test files]
+?   	authpq-redac/cmd/sidecar	[no test files]
+?   	authpq-redac/cmd/smoke	[no test files]
+?   	authpq-redac/cmd/vps	[no test files]
+?   	authpq-redac/contracts	[no test files]
+?   	authpq-redac/internal/baseline	[no test files]
+?   	authpq-redac/internal/baselines	[no test files]
+?   	authpq-redac/internal/baselines/bli	[no test files]
+?   	authpq-redac/internal/baselines/bliu	[no test files]
+?   	authpq-redac/internal/baselines/bxue	[no test files]
+?   	authpq-redac/internal/clock	[no test files]
+?   	authpq-redac/internal/cluster	[no test files]
+?   	authpq-redac/internal/cluster/besunet	[no test files]
+ok  	authpq-redac/internal/config	0.029s
+?   	authpq-redac/internal/crypto/field	[no test files]
+ok  	authpq-redac/internal/crypto/hash	0.014s
+ok  	authpq-redac/internal/crypto/merkle	0.038s
+ok  	authpq-redac/internal/crypto/pqch	113.357s
+ok  	authpq-redac/internal/crypto/shamir	0.009s
+ok  	authpq-redac/internal/crypto/sig	0.069s
+?   	authpq-redac/internal/deploy	[no test files]
+?   	authpq-redac/internal/harness	[no test files]
+?   	authpq-redac/internal/ledger	[no test files]
+ok  	authpq-redac/internal/ledger/besu	0.045s
+?   	authpq-redac/internal/ledger/memory	[no test files]
+ok  	authpq-redac/internal/metrics	0.010s
+ok  	authpq-redac/internal/node	0.003s
+ok  	authpq-redac/internal/orchestrate	1.705s
+ok  	authpq-redac/internal/payload	0.007s
+?   	authpq-redac/internal/protocol/phase1	[no test files]
+ok  	authpq-redac/internal/protocol/phase2	0.010s
+?   	authpq-redac/internal/protocol/phase3	[no test files]
+?   	authpq-redac/internal/protocol/phase4	[no test files]
+?   	authpq-redac/internal/protocol/wire	[no test files]
+?   	authpq-redac/internal/roles	[no test files]
+?   	authpq-redac/internal/rpc	[no test files]
+?   	authpq-redac/internal/sidecar	[no test files]
+ok  	authpq-redac/internal/transport	0.020s
+ok  	authpq-redac/internal/workload	0.042s
+ok  	authpq-redac/test/attacks	4.913s
+ok  	authpq-redac/test/lint	0.026s
+ok  	authpq-redac/test/process	0.004s
+=== RUN   TestCodecRoundTrip
+--- PASS: TestCodecRoundTrip (0.01s)
+=== RUN   TestCodecRejectsMalformed
+--- PASS: TestCodecRejectsMalformed (0.02s)
+=== RUN   TestRegistryRules
+    registry_test.go:204: gas registerEpoch           382196
+    registry_test.go:204: gas share before expiry      60736
+    registry_test.go:204: gas share after re-lock      60736
+    registry_test.go:204: gas registerKey              71962
+    registry_test.go:204: gas registerPolicy           47460
+    registry_test.go:204: gas anchor                  167902
+    registry_test.go:204: gas lock                    121980
+    registry_test.go:204: gas submitShare             301378
+    registry_test.go:204: gas finalize                956552
+    registry_test.go:204: gas registerEpoch (2)       260670
+    registry_test.go:204: gas lock after expiry       124792
+    registry_test.go:204: gas lock (v=1)              124792
+    registry_test.go:204: gas expire                   56614
+    registry_test.go:204: gas deploy                 2450793
+    registry_test.go:204: gas revoke                   46292
+--- PASS: TestRegistryRules (16.75s)
+=== RUN   TestResendFillsDroppedNonce
+2026/12/31 03:18:06 besu: receipt of 0x22beDd8EED454D02CdFaC91c23F3e1B47807FfC6 nonce 2 late; resent 1 of 2 unmined transactions (nonces 1..2)
+--- PASS: TestResendFillsDroppedNonce (12.04s)
+PASS
+ok  	authpq-redac/internal/ledger/besu	28.818s
+=== RUN   TestAblationNoCoalesce
+--- PASS: TestAblationNoCoalesce (17.51s)
+=== RUN   TestAblationNoBatch
+--- PASS: TestAblationNoBatch (17.00s)
+=== RUN   TestTransitionsRequired
+--- PASS: TestTransitionsRequired (0.00s)
+=== RUN   TestAblationCosts
+    ablations_test.go:119: AuthPQ-REDAC  redactions 8 | rounds (BACs) 1 | transitions 2 | share requests 6 | ledger writes 10 | gas/redaction 677403 | calldata/redaction 24253 B
+    ablations_test.go:119: A-NoBatch     redactions 8 | rounds (BACs) 8 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702629 | calldata/redaction 96692 B
+    ablations_test.go:119: A-NoCoalesce  redactions 8 | rounds (BACs) 1 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702476 | calldata/redaction 96692 B
+--- PASS: TestAblationCosts (66.02s)
+=== RUN   TestBaselinesRedact
+=== RUN   TestBaselinesRedact/b-li
+=== RUN   TestBaselinesRedact/b-liu
+=== RUN   TestBaselinesRedact/b-xue
+--- PASS: TestBaselinesRedact (31.01s)
+    --- PASS: TestBaselinesRedact/b-li (10.97s)
+    --- PASS: TestBaselinesRedact/b-liu (10.06s)
+    --- PASS: TestBaselinesRedact/b-xue (9.99s)
+=== RUN   TestBaselineUpdateChecks
+=== RUN   TestBaselineUpdateChecks/b-li
+=== RUN   TestBaselineUpdateChecks/b-liu
+--- PASS: TestBaselineUpdateChecks (16.95s)
+    --- PASS: TestBaselineUpdateChecks/b-li (7.96s)
+    --- PASS: TestBaselineUpdateChecks/b-liu (8.99s)
+=== RUN   TestBaselineEntryChecks
+=== RUN   TestBaselineEntryChecks/b-li
+=== RUN   TestBaselineEntryChecks/b-liu
+=== RUN   TestBaselineEntryChecks/b-xue
+--- PASS: TestBaselineEntryChecks (24.00s)
+    --- PASS: TestBaselineEntryChecks/b-li (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-liu (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-xue (8.01s)
+=== RUN   TestCensorshipRule
+--- PASS: TestCensorshipRule (0.00s)
+=== RUN   TestCensoringCoordinatorRefused
+=== RUN   TestCensoringCoordinatorRefused/a
+=== RUN   TestCensoringCoordinatorRefused/b
+--- PASS: TestCensoringCoordinatorRefused (54.03s)
+    --- PASS: TestCensoringCoordinatorRefused/a (27.00s)
+    --- PASS: TestCensoringCoordinatorRefused/b (27.03s)
+=== RUN   TestCensorshipHonestCoordinators
+--- PASS: TestCensorshipHonestCoordinators (63.97s)
+=== RUN   TestCensorshipTiming
+--- PASS: TestCensorshipTiming (29.98s)
+=== RUN   TestOldReferenceHeightRefused
+--- PASS: TestOldReferenceHeightRefused (31.99s)
+=== RUN   TestForwardedRequestReachesEveryMember
+--- PASS: TestForwardedRequestReachesEveryMember (26.02s)
+=== RUN   TestSupplyRejectsForgery
+--- PASS: TestSupplyRejectsForgery (8.00s)
+=== RUN   TestCensorshipByNotAnswering
+--- PASS: TestCensorshipByNotAnswering (23.98s)
+=== RUN   TestClaim1_SetChangedAfterBAC
+--- PASS: TestClaim1_SetChangedAfterBAC (8.02s)
+=== RUN   TestClaim1_FewerThanTApprovals
+--- PASS: TestClaim1_FewerThanTApprovals (8.00s)
+=== RUN   TestClaim1_ForgedAttestation
+--- PASS: TestClaim1_ForgedAttestation (7.99s)
+=== RUN   TestClaim1_SpotCheckExcludesAndReproposes
+--- PASS: TestClaim1_SpotCheckExcludesAndReproposes (11.01s)
+=== RUN   TestClaim1_ApproveBeforeDeltaS
+--- PASS: TestClaim1_ApproveBeforeDeltaS (7.99s)
+=== RUN   TestSpotCheckStatistics
+    claim1_test.go:226: blocked 265/400 = 0.662; bound 1−(1−p)^{n_h} = 0.657 (n_h = 3), σ = 0.024
+--- PASS: TestSpotCheckStatistics (8.78s)
+=== RUN   TestClaim2_BACReusedForAnotherSet
+--- PASS: TestClaim2_BACReusedForAnotherSet (7.22s)
+=== RUN   TestClaim2_TamperedTransition
+--- PASS: TestClaim2_TamperedTransition (13.00s)
+=== RUN   TestClaim3_FewerThanTShares
+--- PASS: TestClaim3_FewerThanTShares (10.98s)
+=== RUN   TestClaim3_ForgedOrUnsignedShare
+--- PASS: TestClaim3_ForgedOrUnsignedShare (40.00s)
+=== RUN   TestClaim3_ShareFromPreviousEpoch
+--- PASS: TestClaim3_ShareFromPreviousEpoch (15.01s)
+=== RUN   TestEligibilityScanCost
+    eligibility_bench_test.go:28: 640 held, 640 eligible, 0 not: 52.407278ms total, 81.886µs per request
+--- PASS: TestEligibilityScanCost (17.74s)
+=== RUN   TestEndToEnd
+    endtoend_test.go:107: anchor          txs   2  gas/tx   1528476  calldata/tx   58244 B
+    endtoend_test.go:107: finalize        txs   3  gas/tx   1639507  calldata/tx   64494 B
+    endtoend_test.go:107: lock            txs   3  gas/tx    123661  calldata/tx     132 B
+    endtoend_test.go:107: registerEpoch   txs   1  gas/tx    477392  calldata/tx    8612 B
+    endtoend_test.go:107: registerKey     txs   4  gas/tx     95320  calldata/tx    2116 B
+    endtoend_test.go:107: registerPolicy  txs   1  gas/tx     47964  calldata/tx     164 B
+    endtoend_test.go:107: submitShare     txs   9  gas/tx    313882  calldata/tx   10724 B
+--- PASS: TestEndToEnd (14.26s)
+=== RUN   TestReplayAndWindow
+--- PASS: TestReplayAndWindow (7.99s)
+=== RUN   TestPolicyDeniesRequester
+--- PASS: TestPolicyDeniesRequester (8.01s)
+=== RUN   TestConflictingRequestsAndStaleAtPhase3
+--- PASS: TestConflictingRequestsAndStaleAtPhase3 (10.99s)
+=== RUN   TestRequestAheadOfReplicaStaysQueued
+--- PASS: TestRequestAheadOfReplicaStaysQueued (11.00s)
+=== RUN   TestStaleAtPhase4OtherLeavesStillExecute
+--- PASS: TestStaleAtPhase4OtherLeavesStillExecute (14.00s)
+=== RUN   TestRevokedRequester
+--- PASS: TestRevokedRequester (17.98s)
+=== RUN   TestStagedPayloadMissingOrMismatched
+--- PASS: TestStagedPayloadMissingOrMismatched (16.02s)
+=== RUN   TestConcurrentTransitionsLockAndRebase
+--- PASS: TestConcurrentTransitionsLockAndRebase (87.00s)
+=== RUN   TestLockExpiry
+--- PASS: TestLockExpiry (84.98s)
+=== RUN   TestOldPayloadDeletedEverywhere
+--- PASS: TestOldPayloadDeletedEverywhere (11.03s)
+=== RUN   TestAbandonedLockReleased
+--- PASS: TestAbandonedLockReleased (46.99s)
+=== RUN   TestSendBackKeepsFinalizedPayload
+--- PASS: TestSendBackKeepsFinalizedPayload (11.00s)
+=== RUN   TestMemberCatchesUpBeforeContributing
+    freshness_test.go:409: in-memory only: wraps the members' ledger to simulate a lagging replica
+--- SKIP: TestMemberCatchesUpBeforeContributing (0.00s)
+=== RUN   TestFinalizeSurvivesNodeBehind
+    freshness_test.go:456: in-memory only: wraps the members' ledger to simulate a node that is behind
+--- SKIP: TestFinalizeSurvivesNodeBehind (0.00s)
+=== RUN   TestOverlappingRounds
+--- PASS: TestOverlappingRounds (15.01s)
+=== RUN   TestRoundSurvivesDroppedConnection
+2026/12/31 03:33:39 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:39 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:39 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:39 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:39 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:41 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/31 03:33:41 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/31 03:33:41 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/31 03:33:41 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:41 besu: replica catch-up failed (websocket: close 1006 (abnormal closure): unexpected EOF); asking again at the next block
+2026/12/31 03:33:41 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:41 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:41 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 03:33:41 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+--- PASS: TestRoundSurvivesDroppedConnection (12.01s)
+=== RUN   TestSharesStopAtT
+--- PASS: TestSharesStopAtT (12.00s)
+=== RUN   TestFaultyMemberReplaced
+--- PASS: TestFaultyMemberReplaced (46.98s)
+PASS
+ok  	authpq-redac/test/attacks	993.504s
+=== RUN   TestHarnessRun
+    harness_test.go:37: summary: {Scheduled:25 Finalized:25 Refused:0 Resubmitted:10 Throughput:0.75 LatencyP50:8.837223114s LatencyP95:16.28810528s LatencyP99:22.184668629s SendLagP99:1.010412ms SendLagMax:1.010412ms SetupDuration:1.215660853s WindowStart:2026-12-31 03:34:51.441237632 +0000 UTC WindowEnd:2026-12-31 03:35:03.441237632 +0000 UTC}
+--- PASS: TestHarnessRun (97.74s)
+=== RUN   TestHarnessBound
+    harness_test.go:95: summary: {Scheduled:49 Finalized:48 Refused:0 Resubmitted:37 Throughput:4.083333333333333 LatencyP50:12.032750306s LatencyP95:27.942352682s LatencyP99:35.95241476s SendLagP99:0s SendLagMax:0s SetupDuration:813.779507ms WindowStart:2026-12-31 03:36:28.437966764 +0000 UTC WindowEnd:2026-12-31 03:36:40.437966764 +0000 UTC}
+    harness_test.go:97: requests.csv header: i,scheduled_ns,sent_ns,validated_ns,finalized_ns,batch,pos,requester,in_window,resubmits,outcome,error
+    harness_test.go:97: not finalized: 18,470118333,471262731,474071240,,0,0,1,false,12,pending,
+    harness_test.go:97: not finalized: 49,1200515251,1201267490,1204108209,,0,6,1,false,10,pending,
+    harness_test.go:97: not finalized: 64,1491504928,3587209213,3590454013,,0,0,1,true,9,pending,
+    harness_test.go:97: not finalized: 113,2606234052,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 114,2607498104,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 115,2648227203,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 116,2729652922,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 117,2784536956,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 118,2794670438,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 119,2810539998,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 120,2828937930,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 121,2835141769,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 122,2836859256,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 123,2848185771,,,,2,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 124,2883285012,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 125,2899282885,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 126,2926735720,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 127,2972172553,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 128,2988563991,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 129,3005243298,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 130,3018095279,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 131,3057250522,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 132,3062536677,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 133,3088951430,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 134,3133281672,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 135,3143847106,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 136,3248912282,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 137,3255056923,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 138,3291173522,,,,2,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 139,3298645710,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 140,3314411332,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 141,3371330058,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 142,3371857579,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 143,3411954209,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 144,3451190553,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 145,3466139366,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 146,3470051648,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 147,3470851643,,,,2,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 148,3493065926,,,,3,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 149,3547466133,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 150,3578340136,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 151,3611070728,,,,3,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 152,3614814830,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 153,3617280543,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 154,3731839439,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 155,3742929011,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 156,3744074707,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 157,3748681856,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 158,3770099821,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 159,3832571583,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 160,3849668347,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 161,3920210853,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 162,3932640383,,,,1,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 163,3938547592,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 164,3996449803,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 165,4045254257,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 166,4048759744,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 167,4050606259,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 168,4053452055,,,,3,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 169,4075711860,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 170,4099563346,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 171,4100597228,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 172,4166319223,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 173,4201355302,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 174,4230612791,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 175,4248426052,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 176,4271976413,,,,2,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 177,4278763145,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 178,4297575131,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 179,4303961091,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 180,4388937273,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 181,4394951729,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 182,4407799877,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 183,4449575300,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 184,4481031375,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 185,4489090612,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 186,4500621983,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 187,4502769426,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 188,4538410481,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 189,4620053313,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 190,4621091039,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 191,4633909699,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 192,4666003910,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 193,4734521143,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 194,4759757184,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 195,4789066664,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 196,4789975674,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 197,4793824649,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 198,4836053164,,,,2,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 199,4899332355,,,,3,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 200,4902074336,,,,2,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 201,4914806974,,,,2,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 202,4917906071,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 203,4965910806,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 204,4985451399,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 205,4998885159,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 206,5002591691,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 207,5065700161,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 208,5095976351,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 209,5124464783,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 210,5153943491,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 211,5186651465,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 212,5193971352,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 213,5199647904,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 214,5211097974,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 215,5250298587,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 216,5278261731,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 217,5295620612,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 218,5297803862,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 219,5310104609,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 220,5317108647,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 221,5392145271,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 222,5428849919,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 223,5451322321,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 224,5484107316,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 225,5521933995,,,,3,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 226,5532591909,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 227,5533092548,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 228,5569047584,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 229,5573577417,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 230,5625920475,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 231,5631816078,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 232,5637143210,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 233,5704362611,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 234,5708338987,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 235,5735768390,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 236,5778653892,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 237,5790020861,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 238,5803764215,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 239,5804705557,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 240,5834491561,,,,3,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 241,5860957297,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 242,5877447542,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 243,5884114034,,,,1,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 244,5906907989,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 245,5958813062,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 246,5969069939,,,,3,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 247,6003305275,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 248,6017777354,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 249,6019498171,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 250,6036707636,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 251,6039546698,,,,3,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 252,6040886054,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 253,6123307091,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 254,6144145739,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 255,6154422387,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 256,6158129671,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 257,6183402830,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 258,6200620205,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 259,6218976249,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 260,6230733868,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 261,6248729748,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 262,6264928394,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 263,6272823266,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 264,6273668278,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 265,6327202955,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 266,6428543367,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 267,6441898009,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 268,6481722321,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 269,6487223121,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 270,6494286756,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 271,6513281161,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 272,6521748968,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 273,6548523704,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 274,6550523783,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 275,6575506047,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 276,6614315893,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 277,6630161874,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 278,6655161495,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 279,6678514686,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 280,6711260032,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 281,6717191251,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 282,6743327660,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 283,6759256502,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 284,6767281540,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 285,6774669358,,,,3,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 286,6801014451,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 287,6813144605,,,,1,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 288,6815704172,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 289,6820044141,,,,2,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 290,6850122620,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 291,6894776325,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 292,6913890346,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 293,6925357548,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 294,6945993513,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 295,6947817816,,,,2,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 296,6982088078,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 297,7000317866,,,,1,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 298,7046719427,,,,1,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 299,7063469145,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 300,7107474453,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 301,7199591148,,,,3,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 302,7233544693,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 303,7245705858,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 304,7258099037,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 305,7262615140,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 306,7284097537,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 307,7293495105,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 308,7295395510,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 309,7307250763,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 310,7309774175,,,,3,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 311,7318918408,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 312,7328101051,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 313,7384933534,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 314,7421724614,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 315,7463874465,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 316,7562251254,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 317,7569867003,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 318,7576198150,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 319,7581271667,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 320,7585049184,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 321,7591907140,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 322,7607211806,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 323,7640328556,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 324,7644094598,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 325,7682721655,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 326,7756059662,,,,1,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 327,7763063254,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 328,7781335997,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 329,7786753992,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 330,7806794202,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 331,7834628536,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 332,7870271447,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 333,7873987274,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 334,7894451113,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 335,7969558769,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 336,7978379971,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 337,7987625151,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 338,7995205112,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 339,8051093879,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 340,8111200190,,,,3,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 341,8111241670,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 342,8171654016,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 343,8196263065,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 344,8211079131,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 345,8236148419,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 346,8245929629,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 347,8247966941,,,,1,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 348,8257942182,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 349,8280959039,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 350,8281287338,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 351,8297554292,,,,2,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 352,8315001445,,,,1,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 353,8334937162,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 354,8347631833,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 355,8360414098,,,,3,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 356,8460434383,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 357,8470423602,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 358,8470867022,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 359,8476283144,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 360,8484746781,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 361,8560666591,,,,3,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 362,8574820047,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 363,8676159119,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 364,8689142972,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 365,8701135760,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 366,8756061448,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 367,8758405804,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 368,8769833099,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 369,8819677605,,,,1,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 370,8822230132,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 371,8826301131,,,,3,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 372,8835337075,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 373,8857466478,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 374,8874628330,,,,3,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 375,8887417110,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 376,8891688444,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 377,8913417889,,,,2,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 378,8917627673,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 379,8923853491,,,,3,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 380,8952668245,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 381,8979478586,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 382,8986114980,,,,3,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 383,8986987112,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 384,9015667584,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 385,9018855338,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 386,9043490201,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 387,9050151014,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 388,9067218430,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 389,9135733991,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 390,9147759554,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 391,9161980155,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 392,9185157022,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 393,9202067894,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 394,9206470703,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 395,9236115821,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 396,9293020593,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 397,9293776530,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 398,9296196716,,,,2,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 399,9304944157,,,,3,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 400,9308817942,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 401,9330609821,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 402,9337350797,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 403,9351093169,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 404,9359396064,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 405,9443723777,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 406,9443821875,,,,3,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 407,9453801888,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 408,9453987786,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 409,9554268110,,,,3,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 410,9577570268,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 411,9585084705,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 412,9657414054,,,,2,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 413,9658654529,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 414,9666684275,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 415,9741304334,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 416,9744295839,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 417,9792159392,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 418,9805044371,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 419,9840977674,,,,3,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 420,9848441758,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 421,9876087305,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 422,9877411695,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 423,9878308337,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 424,9883345827,,,,3,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 425,9900397578,,,,3,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 426,9921309447,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 427,9940359646,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 428,9973710528,,,,1,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 429,9976541866,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 430,9991630567,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 431,10016607739,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 432,10022906662,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 433,10115139013,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 434,10178307780,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 435,10198381784,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 436,10234357934,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 437,10273789532,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 438,10311913559,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 439,10332822824,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 440,10473789772,,,,3,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 441,10478520241,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 442,10481315036,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 443,10498239188,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 444,10536376047,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 445,10548438230,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 446,10548904817,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 447,10577122552,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 448,10622574207,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 449,10628360641,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 450,10643428692,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 451,10698811441,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 452,10701150024,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 453,10740324454,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 454,10741361713,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 455,10761882683,,,,2,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 456,10773313995,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 457,10815977860,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 458,10851902937,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 459,10857555242,,,,1,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 460,10857760163,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 461,10894164823,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 462,10945149746,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 463,11012961612,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 464,11021365166,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 465,11097966345,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 466,11171464700,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 467,11189970502,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 468,11202577094,,,,3,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 469,11205537432,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 470,11218351502,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 471,11222901277,,,,2,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 472,11223079151,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 473,11257367361,,,,3,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 474,11264121218,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 475,11279568092,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 476,11292875511,,,,1,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 477,11304197511,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 478,11361865873,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 479,11371188858,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 480,11378979234,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 481,11391554540,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 482,11399887060,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 483,11412251862,,,,3,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 484,11417997049,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 485,11472169840,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 486,11534240624,,,,3,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 487,11562199689,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 488,11585095653,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 489,11592077381,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 490,11602227221,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 491,11611362909,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 492,11637934311,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 493,11655680777,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 494,11676149720,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 495,11695946056,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 496,11710552877,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 497,11732538534,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 498,11754897259,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 499,11784740439,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 500,11787601318,,,,1,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 501,11844372401,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 502,11850744899,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 503,11852553320,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 504,11856258638,,,,2,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 505,11886196601,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 506,11938138131,,,,1,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 507,11952329027,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 508,11963725582,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 509,12054897198,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 510,12055933155,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 511,12070796469,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 512,12071568057,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 513,12077668179,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 514,12087100532,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 515,12088785655,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 516,12146738874,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 517,12201637001,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 518,12211969936,,,,3,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 519,12224058692,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 520,12234021059,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 521,12241144230,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 522,12283247629,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 523,12285574718,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 524,12286005360,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 525,12321365565,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 526,12365173517,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 527,12410458244,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 528,12422656671,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 529,12441946104,,,,1,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 530,12501811292,,,,3,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 531,12509426167,,,,2,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 532,12515668327,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 533,12522908413,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 534,12524286414,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 535,12529902816,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 536,12531284673,,,,2,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 537,12550705608,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 538,12594417378,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 539,12609665470,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 540,12632016228,,,,2,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 541,12665299791,,,,3,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 542,12675756571,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 543,12716556761,,,,2,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 544,12729057584,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 545,12750720267,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 546,12754912571,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 547,12770095942,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 548,12792199118,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 549,12792292048,,,,3,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 550,12826026973,,,,3,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 551,12829284679,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 552,12837248943,,,,2,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 553,12848590601,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 554,12858546368,,,,1,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 555,12918239014,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 556,13035161176,,,,1,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 557,13061790918,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 558,13072508065,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 559,13075355337,,,,3,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 560,13165064371,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 561,13225176492,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 562,13296383523,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 563,13344643992,,,,2,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 564,13351609754,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 565,13370720264,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 566,13389593414,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 567,13394007833,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 568,13420439222,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 569,13431261524,,,,3,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 570,13433411541,,,,1,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 571,13463281577,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 572,13487063902,,,,3,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 573,13578132153,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 574,13582272769,,,,2,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 575,13597896371,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 576,13631971108,,,,0,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 577,13682301140,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 578,13726251764,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 579,13833722655,,,,2,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 580,13841642574,,,,3,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 581,13853643090,,,,2,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 582,13897630758,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 583,13901080170,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 584,13905819367,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 585,13975752846,,,,1,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 586,14023677638,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 587,14061003962,,,,1,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 588,14067764718,,,,0,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 589,14135418526,,,,1,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 590,14171111545,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 591,14179056058,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 592,14183975043,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 593,14200024908,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 594,14223401317,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 595,14231446588,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 596,14239445434,,,,1,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 597,14254872929,,,,1,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 598,14259574639,,,,0,2,0,false,0,pending,
+    harness_test.go:97: not finalized: 599,14277347266,,,,1,1,1,false,0,pending,
+    harness_test.go:97: not finalized: 600,14295249119,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 601,14329584756,,,,0,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 602,14374494124,,,,0,5,0,false,0,pending,
+    harness_test.go:97: not finalized: 603,14382974695,,,,2,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 604,14389290937,,,,3,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 605,14407303333,,,,3,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 606,14426181524,,,,2,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 607,14443660694,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 608,14460363120,,,,0,3,1,false,0,pending,
+    harness_test.go:97: not finalized: 609,14462520790,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 610,14495910802,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 611,14500441212,,,,1,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 612,14522939460,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 613,14526370248,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 614,14539956837,,,,0,7,0,false,0,pending,
+    harness_test.go:97: not finalized: 615,14541722303,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 616,14580247424,,,,1,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 617,14591316124,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 618,14601675565,,,,1,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 619,14646132354,,,,2,6,1,false,0,pending,
+    harness_test.go:97: not finalized: 620,14663895862,,,,0,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 621,14668984934,,,,2,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 622,14701668336,,,,0,7,1,false,0,pending,
+    harness_test.go:97: not finalized: 623,14705495182,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 624,14733546379,,,,0,2,1,false,0,pending,
+    harness_test.go:97: not finalized: 625,14749739635,,,,0,6,0,false,0,pending,
+    harness_test.go:97: not finalized: 626,14751706867,,,,2,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 627,14790386377,,,,1,1,0,false,0,pending,
+    harness_test.go:97: not finalized: 628,14898363354,,,,0,4,0,false,0,pending,
+    harness_test.go:97: not finalized: 629,14899248007,,,,0,3,0,false,0,pending,
+    harness_test.go:97: not finalized: 630,14902087865,,,,0,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 631,14902692253,,,,3,0,0,false,0,pending,
+    harness_test.go:97: not finalized: 632,14916217911,,,,2,4,1,false,0,pending,
+    harness_test.go:97: not finalized: 633,14948876655,,,,0,0,1,false,0,pending,
+    harness_test.go:97: not finalized: 634,14954612697,,,,0,5,1,false,0,pending,
+    harness_test.go:97: not finalized: 635,14981553086,,,,0,4,1,false,0,pending,
+    harness_test.go:98: summary {Scheduled:49 Finalized:48 Refused:0 Resubmitted:37 Throughput:4.083333333333333 LatencyP50:12.032750306s LatencyP95:27.942352682s LatencyP99:35.95241476s SendLagP99:0s SendLagMax:0s SetupDuration:813.779507ms WindowStart:2026-12-31 03:36:28.437966764 +0000 UTC WindowEnd:2026-12-31 03:36:40.437966764 +0000 UTC}: every request sent in the window should be finalized
+    process_test.go:91: ---- vps output:
+    process_test.go:91: ---- member-1 output:
+        {"kind":"round","start":"2026-12-31T03:36:25.479479323Z","end":"2026-12-31T03:36:29.028986938Z","round":0,"coordinator":1,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":134094,"queued":1,"propose_ns":19752,"review_ns":1270954,"bac_ns":1506032,"spot_wait_ns":1000536527,"execute_ns":2545714105,"lock_ns":528238248,"shares_ns":1022003822,"finalize_ns":995010591,"lock_gas":122712,"finalize_gas":1637525,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:36:41.085553594Z","end":"2026-12-31T03:36:45.126083414Z","round":4,"coordinator":1,"m":22,"executed":20,"rejected":2,"rejected_by":{"phase3: target leaf changed (freshness gate)":2},"deferred":0,"dropped":23,"batches":4,"adaptations":4,"eligibility_ns":9674628,"queued":77,"propose_ns":591679,"review_ns":11692244,"bac_ns":1352049,"spot_wait_ns":1000075872,"execute_ns":3016693061,"lock_ns":904698674,"shares_ns":1084314837,"finalize_ns":1023509355,"lock_gas":502168,"finalize_gas":6581979,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:36:57.055262937Z","end":"2026-12-31T03:37:01.029845408Z","round":8,"coordinator":1,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":103021,"queued":1,"propose_ns":18085,"review_ns":1054663,"bac_ns":1279425,"spot_wait_ns":1001051954,"execute_ns":2970780092,"lock_ns":953350429,"shares_ns":1022109705,"finalize_ns":994806026,"lock_gas":125536,"finalize_gas":1635749,"expire_gas":0}
+    process_test.go:91: ---- member-2 output:
+        {"kind":"round","start":"2026-12-31T03:36:29.029216694Z","end":"2026-12-31T03:36:33.107278326Z","round":1,"coordinator":2,"m":27,"executed":27,"rejected":0,"deferred":0,"dropped":0,"batches":4,"adaptations":4,"eligibility_ns":5186372,"queued":64,"propose_ns":395701,"review_ns":9065553,"bac_ns":769963,"spot_wait_ns":1000135052,"execute_ns":3062117480,"lock_ns":973648291,"shares_ns":1082268784,"finalize_ns":1006546103,"lock_gas":493720,"finalize_gas":6605500,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:36:45.126264352Z","end":"2026-12-31T03:36:49.094830653Z","round":5,"coordinator":2,"m":7,"executed":7,"rejected":0,"deferred":0,"dropped":75,"batches":4,"adaptations":4,"eligibility_ns":9569776,"queued":87,"propose_ns":113756,"review_ns":2412294,"bac_ns":1020271,"spot_wait_ns":1001034291,"execute_ns":2954036087,"lock_ns":875922271,"shares_ns":1082628683,"finalize_ns":997199638,"lock_gas":502156,"finalize_gas":6549202,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:37:01.029951661Z","end":"2026-12-31T03:37:05.032948714Z","round":9,"coordinator":2,"m":4,"executed":4,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":882082,"queued":10,"propose_ns":72472,"review_ns":1508421,"bac_ns":692876,"spot_wait_ns":1000454260,"execute_ns":2999042106,"lock_ns":977596682,"shares_ns":1029236764,"finalize_ns":991609158,"lock_gas":125548,"finalize_gas":1643010,"expire_gas":0}
+        2026/12/31 03:37:08 besu: block subscription lost (websocket: close 1000 (normal)); subscribing again
+    process_test.go:91: ---- member-3 output:
+        {"kind":"round","start":"2026-12-31T03:36:33.107819108Z","end":"2026-12-31T03:36:37.098559797Z","round":2,"coordinator":3,"m":21,"executed":21,"rejected":0,"deferred":0,"dropped":53,"batches":4,"adaptations":4,"eligibility_ns":9707318,"queued":104,"propose_ns":319733,"review_ns":7248771,"bac_ns":1148902,"spot_wait_ns":1000978815,"execute_ns":2970998668,"lock_ns":888909794,"shares_ns":1087913847,"finalize_ns":993365085,"lock_gas":502168,"finalize_gas":6584573,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:36:49.094949295Z","end":"2026-12-31T03:36:53.072507925Z","round":6,"coordinator":3,"m":11,"executed":11,"rejected":0,"deferred":0,"dropped":9,"batches":3,"adaptations":3,"eligibility_ns":4004751,"queued":40,"propose_ns":193577,"review_ns":4197902,"bac_ns":1021193,"spot_wait_ns":1000997669,"execute_ns":2966792883,"lock_ns":909005996,"shares_ns":1060417238,"finalize_ns":997915295,"lock_gas":376632,"finalize_gas":4926404,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:37:05.033069924Z","end":"2026-12-31T03:37:09.029942539Z","round":10,"coordinator":3,"m":3,"executed":3,"rejected":0,"deferred":0,"dropped":6,"batches":1,"adaptations":1,"eligibility_ns":1524503,"queued":12,"propose_ns":62593,"review_ns":1168372,"bac_ns":1972145,"spot_wait_ns":1000255734,"execute_ns":2991589777,"lock_ns":973192386,"shares_ns":1021556806,"finalize_ns":996235221,"lock_gas":125548,"finalize_gas":1640774,"expire_gas":0}
+    process_test.go:91: ---- member-4 output:
+        {"kind":"round","start":"2026-12-31T03:36:37.098924522Z","end":"2026-12-31T03:36:41.085030233Z","round":3,"coordinator":4,"m":6,"executed":6,"rejected":0,"deferred":0,"dropped":39,"batches":4,"adaptations":4,"eligibility_ns":8222583,"queued":48,"propose_ns":125638,"review_ns":3571195,"bac_ns":1027118,"spot_wait_ns":1000073315,"execute_ns":2972674276,"lock_ns":906879877,"shares_ns":1079057986,"finalize_ns":987899885,"lock_gas":502168,"finalize_gas":6547542,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:36:53.072604995Z","end":"2026-12-31T03:36:57.051155085Z","round":7,"coordinator":4,"m":9,"executed":9,"rejected":0,"deferred":0,"dropped":21,"batches":2,"adaptations":2,"eligibility_ns":3885578,"queued":41,"propose_ns":168936,"review_ns":3136413,"bac_ns":1424141,"spot_wait_ns":1000810072,"execute_ns":2968454513,"lock_ns":931521623,"shares_ns":1040346843,"finalize_ns":996049843,"lock_gas":251096,"finalize_gas":3288410,"expire_gas":0}
+        {"kind":"round","start":"2026-12-31T03:37:09.030093111Z","end":"2026-12-31T03:39:10.034369483Z","round":11,"coordinator":4,"m":1,"executed":0,"rejected":0,"deferred":0,"dropped":3,"batches":1,"adaptations":0,"eligibility_ns":788346,"queued":4,"propose_ns":30481,"review_ns":60000854505,"bac_ns":1694742,"spot_wait_ns":1000027003,"execute_ns":60000570087,"lock_ns":0,"shares_ns":0,"finalize_ns":0,"lock_gas":0,"finalize_gas":0,"expire_gas":0,"error":"batch 1: lock: besu lock: receipt: context deadline exceeded"}
+    process_test.go:91: ---- sidecar-1 output:
+    process_test.go:91: ---- sidecar-2 output:
+        2026/12/31 03:37:08 besu: block subscription lost (websocket: close 1000 (normal)); subscribing again
+    process_test.go:91: ---- sidecar-3 output:
+    process_test.go:91: ---- sidecar-4 output:
+--- FAIL: TestHarnessBound (170.99s)
+=== RUN   TestSeparateProcesses
+    process_test.go:99: ---- sidecar-1 output:
+    process_test.go:99: ---- sidecar-2 output:
+        sidecar: node: ws://10.42.1.12:8546: dial tcp 10.42.1.12:8546: i/o timeout
+    process_test.go:99: sidecar-2 exited during start-up (exit status 1)
+--- FAIL: TestSeparateProcesses (73.11s)
+=== RUN   TestWaitsForSetupBlock
+    process_test.go:183: ---- sidecar-1 output:
+    process_test.go:183: ---- sidecar-2 output:
+        sidecar: node: ws://10.42.1.12:8546: dial tcp 10.42.1.12:8546: connect: connection refused
+    process_test.go:183: sidecar-2 exited during start-up (exit status 1)
+--- FAIL: TestWaitsForSetupBlock (70.00s)
+=== RUN   TestSweep
+    sweep_test.go:52: 
+    sweep_test.go:54: orchestrate: reset: exit status 255
+        ec2-user@10.42.1.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+        ec2-user@10.42.1.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+        
+--- FAIL: TestSweep (1.54s)
+=== RUN   TestSweepBaselines
+    sweep_test.go:136: 
+    sweep_test.go:138: orchestrate: reset: exit status 255
+        ec2-user@10.42.1.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+        ec2-user@10.42.1.12: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
+        
+--- FAIL: TestSweepBaselines (1.31s)
+FAIL
+FAIL	authpq-redac/test/process	414.698s
+FAIL
+=== live tests failed while a host was lost (1), attempt not counted 2026-12-31T03:43:48Z
+=== fresh chain, next attempt 2026-12-31T03:43:49Z
+=== RUN   TestCodecRoundTrip
+--- PASS: TestCodecRoundTrip (0.01s)
+=== RUN   TestCodecRejectsMalformed
+--- PASS: TestCodecRejectsMalformed (0.02s)
+=== RUN   TestRegistryRules
+2026/12/31 03:44:28 besu: receipt of 0x8A9f893B94B732d2E29C3fF9a8003069d6F84D55 nonce 4 late; resent 0 of 1 unmined transactions (nonces 4..4)
+    registry_test.go:204: gas deploy                 2450793
+    registry_test.go:204: gas registerKey              71962
+    registry_test.go:204: gas registerPolicy           47460
+    registry_test.go:204: gas submitShare             301378
+    registry_test.go:204: gas share before expiry      60736
+    registry_test.go:204: gas registerEpoch (2)       260670
+    registry_test.go:204: gas revoke                   46292
+    registry_test.go:204: gas lock                    121980
+    registry_test.go:204: gas finalize                956564
+    registry_test.go:204: gas lock after expiry       124792
+    registry_test.go:204: gas registerEpoch           382220
+    registry_test.go:204: gas expire                   56588
+    registry_test.go:204: gas anchor                  167902
+    registry_test.go:204: gas lock (v=1)              124792
+    registry_test.go:204: gas share after re-lock      60736
+--- PASS: TestRegistryRules (29.61s)
+=== RUN   TestResendFillsDroppedNonce
+2026/12/31 03:44:54 besu: receipt of 0x26091Ce03FA4F5A02889c4C0250888a210Be8e2E nonce 2 late; resent 1 of 2 unmined transactions (nonces 1..2)
+--- PASS: TestResendFillsDroppedNonce (12.05s)
+PASS
+ok  	authpq-redac/internal/ledger/besu	41.689s
+=== RUN   TestAblationNoCoalesce
+--- PASS: TestAblationNoCoalesce (17.57s)
+=== RUN   TestAblationNoBatch
+--- PASS: TestAblationNoBatch (17.00s)
+=== RUN   TestTransitionsRequired
+--- PASS: TestTransitionsRequired (0.00s)
+=== RUN   TestAblationCosts
+    ablations_test.go:119: AuthPQ-REDAC  redactions 8 | rounds (BACs) 1 | transitions 2 | share requests 6 | ledger writes 10 | gas/redaction 677382 | calldata/redaction 24253 B
+    ablations_test.go:119: A-NoBatch     redactions 8 | rounds (BACs) 8 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702536 | calldata/redaction 96692 B
+    ablations_test.go:119: A-NoCoalesce  redactions 8 | rounds (BACs) 1 | transitions 8 | share requests 24 | ledger writes 40 | gas/redaction 2702630 | calldata/redaction 96692 B
+--- PASS: TestAblationCosts (66.02s)
+=== RUN   TestBaselinesRedact
+=== RUN   TestBaselinesRedact/b-li
+=== RUN   TestBaselinesRedact/b-liu
+=== RUN   TestBaselinesRedact/b-xue
+--- PASS: TestBaselinesRedact (31.01s)
+    --- PASS: TestBaselinesRedact/b-li (10.97s)
+    --- PASS: TestBaselinesRedact/b-liu (10.03s)
+    --- PASS: TestBaselinesRedact/b-xue (10.00s)
+=== RUN   TestBaselineUpdateChecks
+=== RUN   TestBaselineUpdateChecks/b-li
+=== RUN   TestBaselineUpdateChecks/b-liu
+--- PASS: TestBaselineUpdateChecks (16.96s)
+    --- PASS: TestBaselineUpdateChecks/b-li (7.96s)
+    --- PASS: TestBaselineUpdateChecks/b-liu (9.00s)
+=== RUN   TestBaselineEntryChecks
+=== RUN   TestBaselineEntryChecks/b-li
+=== RUN   TestBaselineEntryChecks/b-liu
+=== RUN   TestBaselineEntryChecks/b-xue
+--- PASS: TestBaselineEntryChecks (23.99s)
+    --- PASS: TestBaselineEntryChecks/b-li (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-liu (8.00s)
+    --- PASS: TestBaselineEntryChecks/b-xue (8.00s)
+=== RUN   TestCensorshipRule
+--- PASS: TestCensorshipRule (0.00s)
+=== RUN   TestCensoringCoordinatorRefused
+=== RUN   TestCensoringCoordinatorRefused/a
+=== RUN   TestCensoringCoordinatorRefused/b
+--- PASS: TestCensoringCoordinatorRefused (54.04s)
+    --- PASS: TestCensoringCoordinatorRefused/a (27.01s)
+    --- PASS: TestCensoringCoordinatorRefused/b (27.03s)
+=== RUN   TestCensorshipHonestCoordinators
+--- PASS: TestCensorshipHonestCoordinators (63.97s)
+=== RUN   TestCensorshipTiming
+--- PASS: TestCensorshipTiming (29.99s)
+=== RUN   TestOldReferenceHeightRefused
+--- PASS: TestOldReferenceHeightRefused (31.98s)
+=== RUN   TestForwardedRequestReachesEveryMember
+--- PASS: TestForwardedRequestReachesEveryMember (26.03s)
+=== RUN   TestSupplyRejectsForgery
+--- PASS: TestSupplyRejectsForgery (7.99s)
+=== RUN   TestCensorshipByNotAnswering
+--- PASS: TestCensorshipByNotAnswering (23.99s)
+=== RUN   TestClaim1_SetChangedAfterBAC
+--- PASS: TestClaim1_SetChangedAfterBAC (8.03s)
+=== RUN   TestClaim1_FewerThanTApprovals
+--- PASS: TestClaim1_FewerThanTApprovals (7.99s)
+=== RUN   TestClaim1_ForgedAttestation
+--- PASS: TestClaim1_ForgedAttestation (8.00s)
+=== RUN   TestClaim1_SpotCheckExcludesAndReproposes
+--- PASS: TestClaim1_SpotCheckExcludesAndReproposes (11.00s)
+=== RUN   TestClaim1_ApproveBeforeDeltaS
+--- PASS: TestClaim1_ApproveBeforeDeltaS (7.99s)
+=== RUN   TestSpotCheckStatistics
+    claim1_test.go:226: blocked 265/400 = 0.662; bound 1−(1−p)^{n_h} = 0.657 (n_h = 3), σ = 0.024
+--- PASS: TestSpotCheckStatistics (8.81s)
+=== RUN   TestClaim2_BACReusedForAnotherSet
+--- PASS: TestClaim2_BACReusedForAnotherSet (7.20s)
+=== RUN   TestClaim2_TamperedTransition
+--- PASS: TestClaim2_TamperedTransition (13.00s)
+=== RUN   TestClaim3_FewerThanTShares
+--- PASS: TestClaim3_FewerThanTShares (10.98s)
+=== RUN   TestClaim3_ForgedOrUnsignedShare
+--- PASS: TestClaim3_ForgedOrUnsignedShare (40.00s)
+=== RUN   TestClaim3_ShareFromPreviousEpoch
+--- PASS: TestClaim3_ShareFromPreviousEpoch (15.02s)
+=== RUN   TestEligibilityScanCost
+    eligibility_bench_test.go:28: 640 held, 640 eligible, 0 not: 52.285307ms total, 81.695µs per request
+--- PASS: TestEligibilityScanCost (17.74s)
+=== RUN   TestEndToEnd
+    endtoend_test.go:107: anchor          txs   2  gas/tx   1528428  calldata/tx   58244 B
+    endtoend_test.go:107: finalize        txs   3  gas/tx   1639383  calldata/tx   64494 B
+    endtoend_test.go:107: lock            txs   3  gas/tx    123661  calldata/tx     132 B
+    endtoend_test.go:107: registerEpoch   txs   1  gas/tx    477404  calldata/tx    8612 B
+    endtoend_test.go:107: registerKey     txs   4  gas/tx     95320  calldata/tx    2116 B
+    endtoend_test.go:107: registerPolicy  txs   1  gas/tx     47964  calldata/tx     164 B
+    endtoend_test.go:107: submitShare     txs   9  gas/tx    313891  calldata/tx   10724 B
+--- PASS: TestEndToEnd (14.26s)
+=== RUN   TestReplayAndWindow
+--- PASS: TestReplayAndWindow (8.01s)
+=== RUN   TestPolicyDeniesRequester
+--- PASS: TestPolicyDeniesRequester (7.99s)
+=== RUN   TestConflictingRequestsAndStaleAtPhase3
+--- PASS: TestConflictingRequestsAndStaleAtPhase3 (11.01s)
+=== RUN   TestRequestAheadOfReplicaStaysQueued
+--- PASS: TestRequestAheadOfReplicaStaysQueued (11.00s)
+=== RUN   TestStaleAtPhase4OtherLeavesStillExecute
+--- PASS: TestStaleAtPhase4OtherLeavesStillExecute (14.00s)
+=== RUN   TestRevokedRequester
+--- PASS: TestRevokedRequester (17.97s)
+=== RUN   TestStagedPayloadMissingOrMismatched
+--- PASS: TestStagedPayloadMissingOrMismatched (16.02s)
+=== RUN   TestConcurrentTransitionsLockAndRebase
+--- PASS: TestConcurrentTransitionsLockAndRebase (87.00s)
+=== RUN   TestLockExpiry
+--- PASS: TestLockExpiry (84.98s)
+=== RUN   TestOldPayloadDeletedEverywhere
+--- PASS: TestOldPayloadDeletedEverywhere (11.02s)
+=== RUN   TestAbandonedLockReleased
+--- PASS: TestAbandonedLockReleased (47.00s)
+=== RUN   TestSendBackKeepsFinalizedPayload
+--- PASS: TestSendBackKeepsFinalizedPayload (11.00s)
+=== RUN   TestMemberCatchesUpBeforeContributing
+    freshness_test.go:409: in-memory only: wraps the members' ledger to simulate a lagging replica
+--- SKIP: TestMemberCatchesUpBeforeContributing (0.00s)
+=== RUN   TestFinalizeSurvivesNodeBehind
+    freshness_test.go:456: in-memory only: wraps the members' ledger to simulate a node that is behind
+--- SKIP: TestFinalizeSurvivesNodeBehind (0.00s)
+=== RUN   TestOverlappingRounds
+--- PASS: TestOverlappingRounds (15.04s)
+=== RUN   TestRoundSurvivesDroppedConnection
+2026/12/31 04:00:27 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:27 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:27 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:27 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:27 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:29 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:29 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:29 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:29 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+2026/12/31 04:00:29 besu: block subscription lost (websocket: close 1006 (abnormal closure): unexpected EOF); subscribing again
+--- PASS: TestRoundSurvivesDroppedConnection (11.98s)
+=== RUN   TestSharesStopAtT
+--- PASS: TestSharesStopAtT (12.00s)
+=== RUN   TestFaultyMemberReplaced
+--- PASS: TestFaultyMemberReplaced (46.98s)
+PASS
+ok  	authpq-redac/test/attacks	993.564s
+=== RUN   TestHarnessRun
+    harness_test.go:37: summary: {Scheduled:25 Finalized:25 Refused:0 Resubmitted:10 Throughput:0.75 LatencyP50:8.843974479s LatencyP95:16.289949502s LatencyP99:17.341084447s SendLagP99:1.043193ms SendLagMax:1.043193ms SetupDuration:1.123131455s WindowStart:2026-12-31 04:01:39.447947713 +0000 UTC WindowEnd:2026-12-31 04:01:51.447947713 +0000 UTC}
+--- PASS: TestHarnessRun (38.73s)
+=== RUN   TestHarnessBound
+    harness_test.go:95: summary: {Scheduled:46 Finalized:46 Refused:0 Resubmitted:30 Throughput:3.8333333333333335 LatencyP50:11.994693682s LatencyP95:35.936681583s LatencyP99:35.970676941s SendLagP99:0s SendLagMax:0s SetupDuration:820.407947ms WindowStart:2026-12-31 04:02:17.442593208 +0000 UTC WindowEnd:2026-12-31 04:02:29.442593208 +0000 UTC}
+    harness_test.go:157: peak in flight 64 (bound 64), 110 sent
+--- PASS: TestHarnessBound (55.00s)
+=== RUN   TestSeparateProcesses
+    process_test.go:110: all 4 redactions finalized 8.003s after the last submission
+    process_test.go:147: member-1: {"kind":"round","start":"2026-12-31T04:03:11.032965447Z","end":"2026-12-31T04:03:15.029136572Z","round":0,"coordinator":1,"m":1,"executed":1,"rejected":0,"deferred":0,"dropped":0,"batches":1,"adaptations":1,"eligibility_ns":153196,"queued":1,"propose_ns":18536,"review_ns":792421,"bac_ns":2249629,"spot_wait_ns":1000070329,"execute_ns":2992559417,"lock_ns":973549130,"shares_ns":1026989833,"finalize_ns":991479109,"lock_gas":122724,"finalize_gas":1637677,"expire_gas":0}
+    process_test.go:147: member-2: {"kind":"round","start":"2026-12-31T04:03:15.029346562Z","end":"2026-12-31T04:03:19.049869244Z","round":1,"coordinator":2,"m":3,"executed":3,"rejected":0,"deferred":0,"dropped":0,"batches":2,"adaptations":2,"eligibility_ns":306250,"queued":3,"propose_ns":50743,"review_ns":6831917,"bac_ns":1045258,"spot_wait_ns":1000655980,"execute_ns":3011322981,"lock_ns":976543609,"shares_ns":1039316188,"finalize_ns":995301775,"lock_gas":248260,"finalize_gas":3275515,"expire_gas":0}
+    process_test.go:175: metrics agree: 9 PartAdapt, 9 submitShare txs, 3 Combine for 3 adaptations
+--- PASS: TestSeparateProcesses (16.22s)
+=== RUN   TestWaitsForSetupBlock
+    process_test.go:207: opened 2.375667006s after asking, at block 1156 (setup block 1156)
+--- PASS: TestWaitsForSetupBlock (7.75s)
+=== RUN   TestSweep
+    sweep_test.go:52: 04:03:49 [1/2] p00/a-nocoalesce/r00 (seed 1)
+        04:05:18   7/7 finalized, 0.167/s, p50 9.339s, p95 12.544s; chain: 6 blocks, 0 late (max interval 1s)
+        04:05:18 [2/2] p00/authpq/r00 (seed 1)
+        04:06:05   7/7 finalized, 0/s, p50 11.268s, p95 13.355s; chain: 2 blocks, 1 late (max interval 5s)
+        
+--- PASS: TestSweep (180.37s)
+=== RUN   TestSweepBaselines
+    sweep_test.go:136: 04:06:49 [1/3] p00/b-xue/r00 (seed 1)
+        04:07:44   5/5 finalized, 1/s, p50 817ms, p95 991ms; chain: 6 blocks, 0 late (max interval 1s)
+        04:07:44 [2/3] p00/b-liu/r00 (seed 1)
+        04:08:39   5/5 finalized, 0.833/s, p50 834ms, p95 1.076s; chain: 6 blocks, 0 late (max interval 1s)
+        04:08:39 [3/3] p00/b-li/r00 (seed 1)
+        04:09:33   5/5 finalized, 0.833/s, p50 851ms, p95 1.021s; chain: 6 blocks, 0 late (max interval 1s)
+        
+    sweep_test.go:177: p00/b-xue/r00: 5 of 5 finalized, 15 reports
+    sweep_test.go:177: p00/b-liu/r00: 5 of 5 finalized, 15 reports
+    sweep_test.go:177: p00/b-li/r00: 5 of 5 finalized, 15 reports
+--- PASS: TestSweepBaselines (185.77s)
+PASS
+ok  	authpq-redac/test/process	483.853s
+=== gate passed 2026-12-31T04:09:33Z
