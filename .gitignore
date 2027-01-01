@@ -38,3 +38,4 @@ __pycache__/
 
 # Mac-side watcher log: holds the operator's public IP address
 /results/**/watch.log
+/results/**/controller.log

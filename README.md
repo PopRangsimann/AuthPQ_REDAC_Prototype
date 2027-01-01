@@ -125,14 +125,12 @@ AuthPQ_REDAC_Prototype/
 ├── docs/                       baselines.md and other written notes
 ├── plots/                      Python plotting scripts (CSV in, PDF out)
 │   └── requirements.txt
-└── results/                    produced by runs; raw data and figures are not committed
-    ├── pilot/                  local runs — checking only, never reported
-    │   ├── raw/                one CSV per run
-    │   └── figures/            Fig2.pdf (E1), Fig3.pdf (E2), Fig4.pdf (E3)
-    ├── ec2/                    the results reported in the paper (full sweep)
-    │   ├── raw/
-    │   └── figures/
-    └── ec2-run1/               first EC2 sweep (sequential rounds), kept for comparison
+└── results/                    start with results/README.md; raw data is not committed
+    ├── ec2-20261231/           the results to use (200 runs)
+    │   ├── figures/            Fig2 (E1), Fig3 (E2), Fig4 (E3): pdf, png, csv
+    │   └── raw/                raw data of every run (local only)
+    ├── ec2-run1/               logs of the first EC2 sweep, for comparison
+    └── ec2-us-east-1-calibration/  calibration logs cited by config/experiments/
 ```
 
 ## Build

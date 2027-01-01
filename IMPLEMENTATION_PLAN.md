@@ -516,7 +516,7 @@ Build a thin end-to-end slice before the full system, so the risky parts fail ea
 | M7 | Harness | Open-loop workload generator, metrics, CPU accounting, raw CSV, environment logging | ✅ Done 2026-12-12 (`cmd/calibrate`, `cmd/microbench` still skeletons: M10 and M11) |
 | M8 | Local pilot | E1–E3 at reduced scale on the M2, to validate the pipeline, scripts and plots end to end. **Not reported** | In progress: E3 pilot clean on `731c83b` (2026-12-13); E1 and E2 pilots to rerun on the same code (§9.1, findings 32–37) |
 | M9 | EC2 deployment | Multi-architecture images, `infra/` provisioning and teardown scripts, EC2 topology file, `chrony` check, §7 tests rerun on EC2 | ✅ Done 2026-12-14/15 (first sweep ran on it); 2026-12-27: one-command unattended session (`infra/full.sh`: gate with the §7 live tests on the EC2 chain, smoke gate, E1–E3, workers powered off, results copied and cluster destroyed by `infra/watch.sh`) |
-| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | First sweep done 2026-12-14/15 with sequential rounds (`results/ec2-run1/`, finding 47); full sweep with overlapping rounds prepared 2026-12-27 (`sh infra/full.sh`), not yet run |
+| M10 | Calibration + experiments on EC2 | Calibration log; E1, E2, E3 raw results | First sweep done 2026-12-14/15 with sequential rounds (`results/ec2-run1/`, finding 47); full sweep done 2026-12-31, 200/200 runs (`results/ec2-20261231/`, finding 59) |
 | M11 | Plots + paper | Figures (PDF), rewritten Experimental Evaluation, Experimental Setup without `XXX`, abstract and conclusion numbers, the §11 text changes | Not started |
 
 ### 9.1 Progress log
@@ -803,7 +803,7 @@ The overnight queue (E2a, E2b, E3 with the code after findings 26–28) found tw
     replica shows the executor's lock before checking a transition, and until it has applied
     the snapshot's reference block before reviewing it (`TestMemberCatchesUpBeforeContributing`,
     which fails without the fix with the pilot's error). All E1–E3 pilot runs before finding 30
-    are kept aside (`*.before-member-sync`).
+    were kept aside (`*.before-member-sync`; removed 2027-01-01, in git history at `4c1029e`).
 31. **The first fix for 30 loaded the chain and was itself a bias.** Catching up by querying the
     node (`Sync`) on every share contribution added ≈ 240 queries per round; execution rose from
     ≈ 7 s to 13–23 s per round, and the cost grew with the number of transitions, so it fell
@@ -1114,7 +1114,7 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     Besu under the attack tests; transactions were lost and one deployment waited forever.
     Fixed: live packages run one at a time (`go test -p 1`), with one retry on a fresh chain;
     the contract deployment is bounded by the write timeout. Logs in
-    `results/ec2/prev-attempt-*`.
+    `results/ec2/prev-attempt-*` (removed 2027-01-01, in git history at `4c1029e`).
 
 49. **A request validated ahead of a member's replica was dropped and lost (2026-12-29,
     found locally before any further EC2 spend).** Each member reads its own Besu node; the
@@ -1269,8 +1269,9 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     figures from `plots/figures.py`. Two E1 runs lost to reclaimed hosts were repeated (kept as
     `*.failed-1`, skipped by the plots).
     - E1: AuthPQ-REDAC follows the load up to 32 req/s (32.1 finalized, p95 18 s) and levels at
-      ≈ 30 req/s at 64 and 128 offered (first sweep: ≈ 34, but with sequential rounds and without
-      the rule, so the two do not isolate the rule's cost). At 64 offered B-Li
+      ≈ 30 req/s at 64 and 128 offered (first sweep: ≈ 34, without the rule; rounds also
+      executed one at a time, finding 51, but other fixes came in between, so the difference is
+      not the rule's cost alone). At 64 offered B-Li
       finalizes 36, B-Liu 43 (31, 62, 37: unstable), B-Xue 61. B-Liu and B-Xue have p95 ≈ 1.5 s
       at 32 req/s.
     - E2a: 0.3 → 34 req/s as the batch grows from 1 to 256; the spot-check rate p has no visible
@@ -1278,7 +1279,7 @@ are listed for review as I1–I9 in `docs/baselines.md`.
     - E2b: authorization per request at n = 32: 0.30 ms, against 0.66 (B-Li) and 0.56 (B-Liu).
     - E3: 758 → 421 adaptations per 1,000 redactions as the skew grows from 0 to 1.2 (the
       baselines: 1,000).
-    **Open:** the rule's cost needs a comparison with a run that has overlapping rounds and no rule;
+    **Open:** the rule's cost needs a comparison with a run of the same code without the rule;
     E1 `p03/b-liu/r02` (37 req/s) overlapped the reclaim of spot hosts in its last ≈ 16 s and is
     doubtful; A-NoCoalesce finalized nothing in E3 points 3 and 4 (cause not yet found);
     intervals are wide (R = 2 or 3), and at ≥ 128 req/s offered B-Liu and B-Xue are too unstable
